@@ -1,0 +1,101 @@
+import { useState } from "react";
+import { useAuthStore } from "../../stores/authStore";
+import { signIn, getProfile } from "../../lib/supabase";
+
+interface LoginFormProps {
+  onSwitchToSignup: () => void;
+}
+
+export function LoginForm({ onSwitchToSignup }: LoginFormProps) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const { setUser, setAiConsentGiven, setRenameBalance } = useAuthStore();
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+
+    try {
+      const data = await signIn(email, password);
+      if (data.user) {
+        setUser(data.user);
+
+        // Load profile data
+        const profile = await getProfile(data.user.id);
+        setAiConsentGiven(profile.ai_consent_given);
+        setRenameBalance(
+          profile.free_renames_remaining - profile.total_renames_used
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Login failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="max-w-md w-full mx-auto">
+      <h2 className="text-2xl font-bold text-gray-900 mb-1">Welcome Back</h2>
+      <p className="text-sm text-gray-500 mb-6">
+        Log in to your PhotoRename account
+      </p>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Email
+          </label>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            placeholder="you@example.com"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Password
+          </label>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+
+        {error && (
+          <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full py-2.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors"
+        >
+          {loading ? "Logging in..." : "Log In"}
+        </button>
+      </form>
+
+      <p className="mt-4 text-center text-sm text-gray-500">
+        Don't have an account?{" "}
+        <button
+          onClick={onSwitchToSignup}
+          className="text-blue-600 hover:underline font-medium"
+        >
+          Sign up
+        </button>
+      </p>
+    </div>
+  );
+}

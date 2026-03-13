@@ -1,0 +1,114 @@
+import { createClient } from "@supabase/supabase-js";
+
+// These will be configured via environment variables or settings
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || "";
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// Auth helpers
+export async function signUp(email: string, password: string) {
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  if (error) throw error;
+  return data;
+}
+
+export async function signIn(email: string, password: string) {
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function signOut() {
+  const { error } = await supabase.auth.signOut();
+  if (error) throw error;
+}
+
+export async function getCurrentUser() {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user;
+}
+
+// Profile helpers
+export async function getProfile(userId: string) {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", userId)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateAiConsent(
+  userId: string,
+  consentVersion: string
+) {
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      ai_consent_given: true,
+      ai_consent_timestamp: new Date().toISOString(),
+      ai_consent_version: consentVersion,
+    })
+    .eq("id", userId);
+  if (error) throw error;
+}
+
+// Usage helpers
+export async function getRenameBalance(userId: string): Promise<number> {
+  const { data, error } = await supabase
+    .from("user_rename_balance")
+    .select("available_renames")
+    .eq("user_id", userId)
+    .single();
+  if (error) throw error;
+  return data?.available_renames ?? 0;
+}
+
+export async function recordUsage(
+  userId: string,
+  renameCount: number,
+  sessionId: string
+) {
+  const { error: usageError } = await supabase
+    .from("usage_records")
+    .insert({ user_id: userId, rename_count: renameCount, session_id: sessionId });
+  if (usageError) throw usageError;
+
+  // Update total in profile
+  const { error: profileError } = await supabase.rpc("increment_usage", {
+    p_user_id: userId,
+    p_count: renameCount,
+  });
+  if (profileError) {
+    // Fallback: direct update
+    const profile = await getProfile(userId);
+    await supabase
+      .from("profiles")
+      .update({
+        total_renames_used: (profile.total_renames_used || 0) + renameCount,
+        free_renames_remaining: Math.max(
+          0,
+          (profile.free_renames_remaining || 0) - renameCount
+        ),
+      })
+      .eq("id", userId);
+  }
+}
+
+// Payment helpers
+export async function getPaymentHistory(userId: string) {
+  const { data, error } = await supabase
+    .from("payments")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data;
+}

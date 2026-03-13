@@ -1,0 +1,42 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Rust build
+src-tauri/target/
+
+# Environment
+.env
+.env.local
+
+# Temp files
+temp/
+tools/
+
+# Bundled binaries (downloaded separately)
+src-tauri/binaries/
+src-tauri/resources/geonames.db
+
+# Claude
+.claude/
