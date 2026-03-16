@@ -57,7 +57,7 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
   const handleDecline = () => {
     setShowConsent(false);
     setError(
-      "AI processing consent is required to use PhotoRename. " +
+      "AI processing consent is required to use SceneStamp.AI. " +
         "The app analyzes your photos using AI to generate descriptive filenames. " +
         "Without consent, we cannot provide this service."
     );

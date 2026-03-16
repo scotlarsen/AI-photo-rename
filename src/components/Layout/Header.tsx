@@ -22,7 +22,7 @@ export function Header() {
   return (
     <header className="flex items-center justify-between px-6 py-3 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
       <div className="flex items-center gap-3">
-        <h1 className="text-xl font-bold text-gray-900 dark:text-white">PhotoRename</h1>
+        <h1 className="text-xl font-bold text-gray-900 dark:text-white">SceneStamp.AI</h1>
         <span className="text-sm text-gray-500 dark:text-gray-400">AI-Powered Photo Renaming</span>
       </div>
 

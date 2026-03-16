@@ -26,6 +26,7 @@ export const AVAILABLE_TOKENS: TemplateToken[] = [
 
   // AI tokens
   { name: "description", label: "{description}", description: "AI-generated description", category: "ai" },
+  { name: "people", label: "{people}", description: "Detected people (face recognition)", category: "ai" },
 
   // File tokens
   { name: "original", label: "{original}", description: "Original filename (no ext)", category: "file" },

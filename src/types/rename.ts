@@ -16,4 +16,5 @@ export interface RenamePlan {
   entries: RenameEntry[];
   template_pattern: string;
   created_at: string;
+  is_copy: boolean;
 }

@@ -6,8 +6,15 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
+/// Caption + rotation result from AI
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CaptionResult {
+    pub caption: String,
+    pub rotation: u32, // 0, 90, 180, or 270
+}
+
 /// In-memory caption cache keyed by file content hash
-static CAPTION_CACHE: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+static CAPTION_CACHE: Mutex<Option<HashMap<String, CaptionResult>>> = Mutex::new(None);
 
 #[derive(Debug, Serialize)]
 struct GeminiRequest {
@@ -56,18 +63,46 @@ struct GeminiResponsePart {
     text: Option<String>,
 }
 
-const CAPTION_PROMPT: &str = "Describe this photo in 3-8 words suitable for a filename. \
+const CAPTION_PROMPT: &str = "Analyze this photo and respond with exactly two lines:\n\
+Line 1: Describe the photo in 3-8 words suitable for a filename. \
 Focus on the main subject, action, and setting. Use lowercase words separated by spaces. \
-Do not use articles (a, an, the). Do not include file extensions. \
-Examples: 'sunset over golden gate bridge', 'child playing in park', 'mountain lake reflection autumn'. \
-Respond with ONLY the description, nothing else.";
+Do not use articles (a, an, the). Do not include file extensions.\n\
+Line 2: If the photo appears to be incorrectly rotated (sideways, upside down), \
+respond with the clockwise rotation in degrees needed to fix it (90, 180, or 270). \
+If the photo is correctly oriented, respond with 0.\n\
+Examples:\n\
+sunset over golden gate bridge\n\
+0\n\
+\n\
+child playing in park\n\
+90\n\
+\n\
+Respond with ONLY the two lines, nothing else.";
 
 /// Generate an AI caption for a single photo via the Gemini proxy endpoint.
+/// Returns the caption string (for backwards compat). Use generate_caption_with_rotation for full result.
 #[tauri::command]
 pub async fn generate_caption(
     file_path: String,
     api_endpoint: String,
 ) -> Result<String, String> {
+    let result = generate_caption_full(file_path, api_endpoint).await?;
+    Ok(result.caption)
+}
+
+/// Generate AI caption + orientation detection for a single photo.
+#[tauri::command]
+pub async fn generate_caption_with_rotation(
+    file_path: String,
+    api_endpoint: String,
+) -> Result<CaptionResult, String> {
+    generate_caption_full(file_path, api_endpoint).await
+}
+
+async fn generate_caption_full(
+    file_path: String,
+    api_endpoint: String,
+) -> Result<CaptionResult, String> {
     // Initialize cache if needed
     {
         let mut cache = CAPTION_CACHE.lock().map_err(|e| e.to_string())?;
@@ -128,24 +163,33 @@ pub async fn generate_caption(
         .await
         .map_err(|e| format!("Failed to parse API response: {}", e))?;
 
-    let caption = gemini_response
+    let raw_text = gemini_response
         .candidates
         .and_then(|c| c.into_iter().next())
         .and_then(|c| c.content.parts.into_iter().next())
         .and_then(|p| p.text)
-        .ok_or("No caption generated")?
-        .trim()
-        .to_lowercase();
+        .ok_or("No caption generated")?;
+
+    // Parse two-line response: line 1 = caption, line 2 = rotation degrees
+    let lines: Vec<&str> = raw_text.trim().lines().collect();
+    let caption = lines.first().unwrap_or(&"").trim().to_lowercase();
+    let rotation = lines
+        .get(1)
+        .and_then(|s| s.trim().parse::<u32>().ok())
+        .and_then(|r| if r == 0 || r == 90 || r == 180 || r == 270 { Some(r) } else { None })
+        .unwrap_or(0);
+
+    let result = CaptionResult { caption, rotation };
 
     // Cache the result
     {
         let mut cache = CAPTION_CACHE.lock().map_err(|e| e.to_string())?;
         if let Some(ref mut map) = *cache {
-            map.insert(file_hash, caption.clone());
+            map.insert(file_hash, result.clone());
         }
     }
 
-    Ok(caption)
+    Ok(result)
 }
 
 /// Generate captions for multiple photos with progress reporting
@@ -169,10 +213,14 @@ fn hash_file(file_path: &str) -> Result<String, String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-fn prepare_image(file_path: &str) -> Result<String, String> {
-    // Read the image and resize to max 1024px for API efficiency
-    let img = image::open(file_path)
+pub fn prepare_image(file_path: &str) -> Result<String, String> {
+    // Read the image, apply EXIF orientation, and resize to max 1024px for API efficiency
+    let raw_img = image::open(file_path)
         .map_err(|e| format!("Failed to open image: {}", e))?;
+
+    // Apply EXIF orientation so Gemini sees the image upright
+    let orientation = crate::commands::thumbnail::read_exif_orientation(file_path);
+    let img = crate::commands::thumbnail::apply_orientation(raw_img, orientation);
 
     let (w, h) = img.dimensions();
     let max_dim = 1024;
@@ -196,7 +244,7 @@ fn prepare_image(file_path: &str) -> Result<String, String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(&buf))
 }
 
-fn get_mime_type(file_path: &str) -> String {
+pub fn get_mime_type(file_path: &str) -> String {
     let ext = Path::new(file_path)
         .extension()
         .and_then(|e| e.to_str())

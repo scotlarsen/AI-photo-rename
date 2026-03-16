@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { PhotoMetadata } from "../types/photo";
 import type { RenamePlan } from "../types/rename";
+import { estimateCost } from "../lib/gemini-cost";
 
 interface PhotoState {
   // Photo data
@@ -18,6 +19,15 @@ interface PhotoState {
 
   // UI state
   currentView: "grid" | "preview" | "settings";
+  enrichmentStatus: string | null;
+  aiReady: boolean;
+
+  // AI generation
+  aiGenerating: boolean;
+
+  // AI cost tracking (dev)
+  aiCostEstimate: number;
+  aiPhotosProcessed: number;
 
   // Actions
   setPhotos: (photos: PhotoMetadata[]) => void;
@@ -33,6 +43,11 @@ interface PhotoState {
   setIsRenaming: (renaming: boolean) => void;
   setTemplatePattern: (pattern: string) => void;
   setCurrentView: (view: "grid" | "preview" | "settings") => void;
+  setEnrichmentStatus: (status: string | null) => void;
+  setAiReady: (ready: boolean) => void;
+  setAiGenerating: (generating: boolean) => void;
+  addAiCost: (photoCount: number) => void;
+  resetAiCost: () => void;
 }
 
 export const usePhotoStore = create<PhotoState>((set) => ({
@@ -42,8 +57,13 @@ export const usePhotoStore = create<PhotoState>((set) => ({
   loadingProgress: null,
   renamePlan: null,
   isRenaming: false,
-  templatePattern: "{date}_{location}_{description}.{ext}",
+  templatePattern: localStorage.getItem("scenestamp_template") || "{date}_{location}_{description}.{ext}",
   currentView: "grid",
+  enrichmentStatus: null,
+  aiReady: false,
+  aiGenerating: false,
+  aiCostEstimate: 0,
+  aiPhotosProcessed: 0,
 
   setPhotos: (photos) => set({ photos }),
   addPhotos: (newPhotos) =>
@@ -75,6 +95,18 @@ export const usePhotoStore = create<PhotoState>((set) => ({
   setLoadingProgress: (loadingProgress) => set({ loadingProgress }),
   setRenamePlan: (renamePlan) => set({ renamePlan }),
   setIsRenaming: (isRenaming) => set({ isRenaming }),
-  setTemplatePattern: (templatePattern) => set({ templatePattern }),
+  setTemplatePattern: (templatePattern) => {
+    localStorage.setItem("scenestamp_template", templatePattern);
+    set({ templatePattern });
+  },
   setCurrentView: (currentView) => set({ currentView }),
+  setEnrichmentStatus: (enrichmentStatus) => set({ enrichmentStatus }),
+  setAiReady: (aiReady) => set({ aiReady }),
+  setAiGenerating: (aiGenerating) => set({ aiGenerating }),
+  addAiCost: (photoCount) =>
+    set((state) => ({
+      aiPhotosProcessed: state.aiPhotosProcessed + photoCount,
+      aiCostEstimate: state.aiCostEstimate + estimateCost(photoCount),
+    })),
+  resetAiCost: () => set({ aiCostEstimate: 0, aiPhotosProcessed: 0 }),
 }));

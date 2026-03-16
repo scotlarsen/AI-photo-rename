@@ -5,18 +5,19 @@ import { useSettingsStore } from "./stores/settingsStore";
 import { Header } from "./components/Layout/Header";
 import { DropZone } from "./components/Layout/DropZone";
 import { PhotoGrid } from "./components/PhotoGrid/PhotoGrid";
-import { TemplateEditor } from "./components/TemplateEditor/TemplateEditor";
 import { RenamePreview } from "./components/RenamePreview/RenamePreview";
 import { Settings } from "./components/Settings/Settings";
 import { LoginForm } from "./components/Auth/LoginForm";
 import { SignupForm } from "./components/Auth/SignupForm";
 import { UsageMeter } from "./components/Payment/UsageMeter";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
+import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
+import { supabase, getProfile, getRenameBalance } from "./lib/supabase";
 import "./App.css";
 
 function App() {
   const { photos, currentView } = usePhotoStore();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, setUser, setAiConsentGiven, setRenameBalance, setLoading } = useAuthStore();
   const { darkMode } = useSettingsStore();
   useKeyboardShortcuts();
   const [authMode, setAuthMode] = useState<"login" | "signup" | null>(null);
@@ -25,12 +26,32 @@ function App() {
     document.documentElement.classList.toggle("dark", darkMode);
   }, [darkMode]);
 
+  // Restore session on app startup
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (event: AuthChangeEvent, session: Session | null) => {
+        if (session?.user) {
+          setUser(session.user);
+          try {
+            const profile = await getProfile(session.user.id);
+            setAiConsentGiven(profile.ai_consent_given);
+            const balance = await getRenameBalance(session.user.id);
+            setRenameBalance(balance);
+          } catch (err) {
+            console.warn("Failed to load profile:", err);
+          }
+        } else if (event === "SIGNED_OUT") {
+          useAuthStore.getState().logout();
+        }
+        setLoading(false);
+      }
+    );
+    return () => subscription.unsubscribe();
+  }, []);
+
   return (
     <div className="flex flex-col h-screen bg-gray-50 dark:bg-gray-900 dark:text-gray-100">
       <Header />
-
-      {/* Template editor - visible when photos are loaded */}
-      {photos.length > 0 && currentView !== "settings" && <TemplateEditor />}
 
       {/* Auth modal */}
       {authMode && (
@@ -52,7 +73,7 @@ function App() {
       )}
 
       {/* Main content area */}
-      <div className="flex-1 overflow-hidden">
+      <div className="flex-1 flex flex-col overflow-hidden">
         {currentView === "grid" && (
           <>
             <DropZone />
@@ -68,7 +89,7 @@ function App() {
       {/* Bottom status bar */}
       <footer className="flex items-center justify-between px-6 py-2 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-500 dark:text-gray-400">
         <div className="flex items-center gap-4">
-          <span>PhotoRename v0.1.0</span>
+          <span>SceneStamp.AI v0.1.0</span>
           {photos.length > 0 && (
             <span>{photos.length} photos loaded</span>
           )}

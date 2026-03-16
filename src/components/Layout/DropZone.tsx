@@ -5,7 +5,7 @@ import { usePhotos } from "../../hooks/usePhotos";
 
 export function DropZone() {
   const [isDragOver, setIsDragOver] = useState(false);
-  const { photos } = usePhotoStore();
+  const { photos, isLoading } = usePhotoStore();
   const { loadPhotosFromFolder } = usePhotos();
 
   const handleOpenFolder = async () => {
@@ -20,7 +20,8 @@ export function DropZone() {
     }
   };
 
-  if (photos.length > 0) {
+  // Hide when photos are loaded or when loading is in progress (so progress bar shows)
+  if (photos.length > 0 || isLoading) {
     return null;
   }
 

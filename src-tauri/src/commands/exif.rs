@@ -61,6 +61,8 @@ pub async fn extract_metadata(file_path: String) -> Result<PhotoMetadata, String
                 region: None,
                 country: None,
                 ai_description: None,
+                ai_rotation: None,
+                detected_people: None,
                 width: None,
                 height: None,
                 thumbnail_path: None,
@@ -77,6 +79,121 @@ pub async fn extract_metadata_batch(file_paths: Vec<String>) -> Vec<Result<Photo
         results.push(extract_metadata(path).await);
     }
     results
+}
+
+/// Auto-rotate photos based on EXIF orientation tag using exiftool -autorot.
+/// This losslessly rotates JPEGs and resets the orientation tag to 1 (normal).
+#[tauri::command]
+pub async fn fix_orientation(file_paths: Vec<String>) -> Result<u32, String> {
+    let exiftool_path = find_exiftool();
+    let mut fixed = 0u32;
+
+    for file_path in &file_paths {
+        let output = Command::new(&exiftool_path)
+            .args(["-overwrite_original", "-autorot", file_path.as_str()])
+            .output()
+            .map_err(|e| format!("Failed to run exiftool: {}", e))?;
+
+        if output.status.success() {
+            fixed += 1;
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            log::warn!("Failed to auto-rotate {}: {}", file_path, stderr);
+        }
+    }
+
+    Ok(fixed)
+}
+
+/// Rotate an image by the specified degrees (90, 180, 270) and save in place.
+/// Uses exiftool to set the EXIF orientation tag and then losslessly auto-rotate,
+/// preserving image quality and all metadata.
+/// Falls back to image crate pixel rotation if exiftool fails.
+#[tauri::command]
+pub async fn rotate_image(file_path: String, degrees: u32) -> Result<(), String> {
+    if degrees == 0 {
+        return Ok(());
+    }
+
+    // Map rotation degrees to EXIF Orientation tag value
+    let orientation_value = match degrees {
+        90 => "6",   // Rotate 90° CW
+        180 => "3",  // Rotate 180°
+        270 => "8",  // Rotate 270° CW (= 90° CCW)
+        _ => return Err(format!("Invalid rotation degrees: {} (must be 90, 180, or 270)", degrees)),
+    };
+
+    let exiftool_path = find_exiftool();
+
+    // Step 1: Set the EXIF orientation tag
+    let set_output = Command::new(&exiftool_path)
+        .args([
+            "-overwrite_original",
+            &format!("-Orientation={}", orientation_value),
+            "-n",  // Use numeric value
+            file_path.as_str(),
+        ])
+        .output();
+
+    match set_output {
+        Ok(output) if output.status.success() => {
+            // Step 2: Use exiftool -autorot for lossless rotation (preserves metadata)
+            let rot_output = Command::new(&exiftool_path)
+                .args(["-overwrite_original", "-autorot", file_path.as_str()])
+                .output()
+                .map_err(|e| format!("Failed to auto-rotate: {}", e))?;
+
+            if rot_output.status.success() {
+                log::info!("[rotate] exiftool lossless rotation {}° for {}", degrees, file_path);
+                Ok(())
+            } else {
+                let stderr = String::from_utf8_lossy(&rot_output.stderr);
+                log::warn!("[rotate] exiftool autorot failed for {}: {}", file_path, stderr);
+                // Fall back to image crate
+                rotate_image_fallback(&file_path, degrees)
+            }
+        }
+        _ => {
+            log::warn!("[rotate] exiftool set-orientation failed, falling back to image crate for {}", file_path);
+            rotate_image_fallback(&file_path, degrees)
+        }
+    }
+}
+
+/// Fallback pixel-level rotation using the image crate (lossy, strips metadata).
+fn rotate_image_fallback(file_path: &str, degrees: u32) -> Result<(), String> {
+    let img = image::open(file_path)
+        .map_err(|e| format!("Failed to open image: {}", e))?;
+
+    let rotated = match degrees {
+        90 => img.rotate90(),
+        180 => img.rotate180(),
+        270 => img.rotate270(),
+        _ => return Err(format!("Invalid rotation: {}", degrees)),
+    };
+
+    rotated
+        .save(file_path)
+        .map_err(|e| format!("Failed to save rotated image: {}", e))?;
+
+    Ok(())
+}
+
+/// Rotate multiple images based on AI-detected rotation values.
+/// Takes a list of (file_path, degrees) pairs.
+#[tauri::command]
+pub async fn rotate_images_batch(rotations: Vec<(String, u32)>) -> Result<u32, String> {
+    let mut fixed = 0u32;
+    for (file_path, degrees) in &rotations {
+        if *degrees == 0 {
+            continue;
+        }
+        match rotate_image(file_path.clone(), *degrees).await {
+            Ok(()) => fixed += 1,
+            Err(e) => log::warn!("Failed to rotate {}: {}", file_path, e),
+        }
+    }
+    Ok(fixed)
 }
 
 fn run_exiftool(file_path: &str) -> Result<Value, String> {
@@ -244,6 +361,8 @@ fn parse_exiftool_output(
         region: None,
         country: None,
         ai_description: None,
+        ai_rotation: None,
+        detected_people: None,
         width: get_u32(&["EXIF:ImageWidth", "EXIF:ExifImageWidth", "File:ImageWidth"]),
         height: get_u32(&["EXIF:ImageHeight", "EXIF:ExifImageHeight", "File:ImageHeight"]),
         thumbnail_path: None,

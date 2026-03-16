@@ -22,6 +22,8 @@ pub struct RenamePlan {
     pub entries: Vec<RenameEntry>,
     pub template_pattern: String,
     pub created_at: String,
+    #[serde(default)]
+    pub is_copy: bool,
 }
 
 impl RenamePlan {
@@ -30,6 +32,7 @@ impl RenamePlan {
             entries: Vec::new(),
             template_pattern,
             created_at: chrono::Utc::now().to_rfc3339(),
+            is_copy: false,
         }
     }
 
@@ -80,5 +83,68 @@ impl RenamePlan {
                 entry.new_name = new_filename;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_add_entry_extracts_names() {
+        let mut plan = RenamePlan::new("test".to_string());
+        plan.add_entry(
+            "/photos/IMG_001.jpg".to_string(),
+            "/photos/2024-03-15_paris.jpg".to_string(),
+        );
+        assert_eq!(plan.entries[0].original_name, "IMG_001.jpg");
+        assert_eq!(plan.entries[0].new_name, "2024-03-15_paris.jpg");
+        assert_eq!(plan.entries[0].status, RenameStatus::Pending);
+    }
+
+    #[test]
+    fn test_no_collision_when_unique() {
+        let mut plan = RenamePlan::new("test".to_string());
+        plan.add_entry("/a/IMG_001.jpg".to_string(), "/a/photo1.jpg".to_string());
+        plan.add_entry("/a/IMG_002.jpg".to_string(), "/a/photo2.jpg".to_string());
+        plan.resolve_collisions();
+        assert_eq!(plan.entries[0].new_name, "photo1.jpg");
+        assert_eq!(plan.entries[1].new_name, "photo2.jpg");
+    }
+
+    #[test]
+    fn test_collision_resolution_appends_suffix() {
+        let mut plan = RenamePlan::new("test".to_string());
+        plan.add_entry("/a/IMG_001.jpg".to_string(), "/a/same-name.jpg".to_string());
+        plan.add_entry("/a/IMG_002.jpg".to_string(), "/a/same-name.jpg".to_string());
+        plan.add_entry("/a/IMG_003.jpg".to_string(), "/a/same-name.jpg".to_string());
+        plan.resolve_collisions();
+        assert_eq!(plan.entries[0].new_name, "same-name.jpg");
+        assert_eq!(plan.entries[1].new_name, "same-name_1.jpg");
+        assert_eq!(plan.entries[2].new_name, "same-name_2.jpg");
+    }
+
+    #[test]
+    fn test_collision_case_insensitive() {
+        let mut plan = RenamePlan::new("test".to_string());
+        plan.add_entry("/a/a.jpg".to_string(), "/a/Photo.jpg".to_string());
+        plan.add_entry("/a/b.jpg".to_string(), "/a/photo.jpg".to_string());
+        plan.resolve_collisions();
+        // Second entry should get a suffix since it collides case-insensitively
+        assert_eq!(plan.entries[1].new_name, "photo_1.jpg");
+    }
+
+    #[test]
+    fn test_is_copy_defaults_false() {
+        let plan = RenamePlan::new("test".to_string());
+        assert!(!plan.is_copy);
+    }
+
+    #[test]
+    fn test_is_copy_serde_default() {
+        // Simulates deserializing old JSON without is_copy field
+        let json = r#"{"entries":[],"template_pattern":"test","created_at":"2024-01-01"}"#;
+        let plan: RenamePlan = serde_json::from_str(json).unwrap();
+        assert!(!plan.is_copy);
     }
 }

@@ -3,7 +3,8 @@ import { usePhotoStore } from "../../stores/photoStore";
 import { PhotoCard } from "./PhotoCard";
 
 export function PhotoGrid() {
-  const { photos, isLoading, loadingProgress } = usePhotoStore();
+  const { photos, selectedPhotos, isLoading, loadingProgress, enrichmentStatus } =
+    usePhotoStore();
 
   if (isLoading) {
     return (
@@ -38,30 +39,64 @@ export function PhotoGrid() {
     rows.push(photos.slice(i, i + itemsPerRow));
   }
 
+  const renameCount = selectedPhotos.size > 0 ? selectedPhotos.size : photos.length;
+
   return (
     <div className="flex-1 px-6 py-4">
+      {/* Background enrichment status (thumbnails, geocoding) */}
+      {enrichmentStatus && (
+        <div className="mb-3 px-4 py-2 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg flex items-center gap-2">
+          <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+          <span className="text-sm text-blue-700 dark:text-blue-300">
+            {enrichmentStatus}
+          </span>
+        </div>
+      )}
+
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-semibold text-gray-800">
+        <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
           {photos.length} Photos
+          {selectedPhotos.size > 0 && (
+            <span className="text-sm font-normal text-gray-500 dark:text-gray-400 ml-2">
+              ({selectedPhotos.size} selected)
+            </span>
+          )}
         </h2>
         <div className="flex gap-2">
           <button
             onClick={() => usePhotoStore.getState().selectAllPhotos()}
-            className="px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 border border-gray-300 rounded-md hover:bg-gray-50"
+            className="px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700"
           >
             Select All
           </button>
+          {selectedPhotos.size > 0 && (
+            <button
+              onClick={() => usePhotoStore.getState().deselectAllPhotos()}
+              className="px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700"
+            >
+              Deselect
+            </button>
+          )}
+          <button
+            onClick={() =>
+              usePhotoStore.getState().setCurrentView("preview")
+            }
+            disabled={selectedPhotos.size === 0}
+            className="px-4 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          >
+            Preview & Rename{selectedPhotos.size > 0 ? ` (${selectedPhotos.size})` : ""}
+          </button>
           <button
             onClick={() => usePhotoStore.getState().clearPhotos()}
-            className="px-3 py-1.5 text-sm text-red-600 hover:text-red-700 border border-red-200 rounded-md hover:bg-red-50"
+            className="px-3 py-1.5 text-sm text-red-600 hover:text-red-700 border border-red-200 rounded-md hover:bg-red-50 dark:hover:bg-red-900/30"
           >
-            Clear All
+            Clear
           </button>
         </div>
       </div>
 
       <Virtuoso
-        style={{ height: "calc(100vh - 220px)" }}
+        style={{ height: "calc(100vh - 240px)" }}
         totalCount={rows.length}
         itemContent={(index) => (
           <div className="grid grid-cols-4 gap-4 mb-4">

@@ -30,6 +30,10 @@ export interface PhotoMetadata {
 
   // AI-generated
   ai_description: string | null;
+  /** AI-detected rotation needed: 0, 90, 180, or 270 degrees clockwise */
+  ai_rotation: number | null;
+  /** People detected in the photo via facial recognition (max 3 names) */
+  detected_people: string[] | null;
 
   // Image dimensions
   width: number | null;

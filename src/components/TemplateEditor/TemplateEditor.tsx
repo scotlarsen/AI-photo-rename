@@ -1,9 +1,34 @@
+import { useRef, useCallback } from "react";
 import { usePhotoStore } from "../../stores/photoStore";
 import { TokenPicker } from "./TokenPicker";
 import { TemplatePreview } from "./TemplatePreview";
 
 export function TemplateEditor() {
   const { templatePattern, setTemplatePattern, photos } = usePhotoStore();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const insertTokenAtCursor = useCallback(
+    (token: string) => {
+      const input = inputRef.current;
+      const tokenText = `{${token}}`;
+      if (input) {
+        const start = input.selectionStart ?? templatePattern.length;
+        const end = input.selectionEnd ?? templatePattern.length;
+        const newValue =
+          templatePattern.slice(0, start) + tokenText + templatePattern.slice(end);
+        setTemplatePattern(newValue);
+        // Restore cursor position after the inserted token
+        requestAnimationFrame(() => {
+          const newPos = start + tokenText.length;
+          input.setSelectionRange(newPos, newPos);
+          input.focus();
+        });
+      } else {
+        setTemplatePattern(templatePattern + tokenText);
+      }
+    },
+    [templatePattern, setTemplatePattern]
+  );
 
   return (
     <div className="bg-white border border-gray-200 rounded-lg p-4 mx-6 mb-4">
@@ -15,6 +40,7 @@ export function TemplateEditor() {
         {/* Template input */}
         <div className="flex-1">
           <input
+            ref={inputRef}
             type="text"
             value={templatePattern}
             onChange={(e) => setTemplatePattern(e.target.value)}
@@ -23,11 +49,7 @@ export function TemplateEditor() {
           />
 
           {/* Token picker */}
-          <TokenPicker
-            onInsertToken={(token) => {
-              setTemplatePattern(templatePattern + `{${token}}`);
-            }}
-          />
+          <TokenPicker onInsertToken={insertTokenAtCursor} />
         </div>
 
         {/* Live preview */}

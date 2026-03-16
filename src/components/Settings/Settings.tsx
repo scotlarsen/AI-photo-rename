@@ -1,6 +1,7 @@
 import { useSettingsStore } from "../../stores/settingsStore";
 import { AccountPanel } from "./AccountPanel";
 import { UsagePanel } from "./UsagePanel";
+import { FaceLibraryPanel } from "../FaceLibrary/FaceLibraryPanel";
 
 export function Settings() {
   const {
@@ -23,6 +24,9 @@ export function Settings() {
 
       {/* Usage */}
       <UsagePanel />
+
+      {/* Face Recognition */}
+      <FaceLibraryPanel />
 
       {/* Rename Behavior */}
       <section className="bg-white rounded-lg border border-gray-200 p-5">

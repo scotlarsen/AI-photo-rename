@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuthStore } from "../../stores/authStore";
-import { signIn, getProfile } from "../../lib/supabase";
+import { signIn, getProfile, getRenameBalance } from "../../lib/supabase";
 
 interface LoginFormProps {
   onSwitchToSignup: () => void;
@@ -26,9 +26,8 @@ export function LoginForm({ onSwitchToSignup }: LoginFormProps) {
         // Load profile data
         const profile = await getProfile(data.user.id);
         setAiConsentGiven(profile.ai_consent_given);
-        setRenameBalance(
-          profile.free_renames_remaining - profile.total_renames_used
-        );
+        const balance = await getRenameBalance(data.user.id);
+        setRenameBalance(balance);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
@@ -41,7 +40,7 @@ export function LoginForm({ onSwitchToSignup }: LoginFormProps) {
     <div className="max-w-md w-full mx-auto">
       <h2 className="text-2xl font-bold text-gray-900 mb-1">Welcome Back</h2>
       <p className="text-sm text-gray-500 mb-6">
-        Log in to your PhotoRename account
+        Log in to your SceneStamp.AI account
       </p>
 
       <form onSubmit={handleSubmit} className="space-y-4">

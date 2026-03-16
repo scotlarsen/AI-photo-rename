@@ -33,6 +33,10 @@ pub struct PhotoMetadata {
 
     // AI-generated
     pub ai_description: Option<String>,
+    /// AI-detected rotation needed: 0, 90, 180, or 270 degrees clockwise
+    pub ai_rotation: Option<u32>,
+    /// People detected in the photo via facial recognition (max 3 names)
+    pub detected_people: Option<Vec<String>>,
 
     // Image dimensions
     pub width: Option<u32>,
