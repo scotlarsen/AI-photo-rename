@@ -18,10 +18,11 @@ import {
   addFace,
 } from "../../lib/tauri-commands";
 import { formatCost, costSummary } from "../../lib/gemini-cost";
-import { useAuthStore } from "../../stores/authStore";
+import { useAuthStore, addOfflineUsage, getOfflineUsage, clearOfflineUsage } from "../../stores/authStore";
 import { useFaceStore } from "../../stores/faceStore";
 import { getRenameBalance, recordUsage } from "../../lib/supabase";
 import { appDataDir } from "@tauri-apps/api/path";
+import { PaymentOverlay } from "../Payment/PaymentOverlay";
 import type { RenamePlan } from "../../types/rename";
 
 
@@ -63,6 +64,7 @@ export function RenamePreview() {
   const [faceScanProgress, setFaceScanProgress] = useState<{ current: number; total: number } | null>(null);
   const [faceScanSelection, setFaceScanSelection] = useState<Set<string>>(new Set());
   const [showFacePhotoSelector, setShowFacePhotoSelector] = useState(false);
+  const [showPayment, setShowPayment] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Load face library and data dir on mount
@@ -216,18 +218,32 @@ export function RenamePreview() {
       setStatusMessage(null);
       setCompletedPlan(null);
 
-      // Step 0: Check rename balance (authenticated users only)
+      // Step 0: Check rename balance
       if (isAuthenticated && user) {
-        const balance = await getRenameBalance(user.id);
-        setRenameBalance(balance);
-        if (balance < targetPhotos.length) {
-          setError(
-            balance <= 0
-              ? "You have no renames remaining. Please purchase more credits."
-              : `You only have ${balance} renames remaining but need ${targetPhotos.length}. Please purchase more credits.`
-          );
-          setIsRenaming(false);
-          return;
+        try {
+          // Sync any offline usage first
+          const pendingOffline = getOfflineUsage();
+          if (pendingOffline > 0) {
+            await recordUsage(user.id, pendingOffline, `offline_sync_${Date.now()}`);
+            clearOfflineUsage();
+          }
+          const balance = await getRenameBalance(user.id);
+          setRenameBalance(balance);
+          if (balance < targetPhotos.length) {
+            setShowPayment(true);
+            setIsRenaming(false);
+            return;
+          }
+        } catch {
+          // Offline grace: allow up to 50 renames using cached balance
+          const cachedBalance = renameBalance;
+          if (cachedBalance < targetPhotos.length) {
+            setError(
+              `Offline mode: you have ~${cachedBalance} cached renames remaining but need ${targetPhotos.length}.`
+            );
+            setIsRenaming(false);
+            return;
+          }
         }
       }
 
@@ -284,18 +300,25 @@ export function RenamePreview() {
       setUndoAvailable(await canUndo());
       setStatusMessage(null);
 
-      // Record usage for authenticated users
+      // Record usage
       const successCount = result.entries.filter(
         (e: { status: string | object }) => e.status === "Completed"
       ).length;
-      if (isAuthenticated && user && successCount > 0) {
-        try {
-          const sessionId = `rename_${Date.now()}`;
-          await recordUsage(user.id, successCount, sessionId);
-          const newBalance = await getRenameBalance(user.id);
-          setRenameBalance(newBalance);
-        } catch (usageErr) {
-          console.warn("Failed to record usage:", usageErr);
+      if (successCount > 0) {
+        if (isAuthenticated && user) {
+          try {
+            const sessionId = `rename_${Date.now()}`;
+            await recordUsage(user.id, successCount, sessionId);
+            const newBalance = await getRenameBalance(user.id);
+            setRenameBalance(newBalance);
+          } catch {
+            // Offline: track locally, deduct from cached balance
+            addOfflineUsage(successCount);
+            setRenameBalance(Math.max(0, renameBalance - successCount));
+          }
+        } else {
+          // Guest mode: deduct from local balance
+          setRenameBalance(Math.max(0, renameBalance - successCount));
         }
       }
     } catch (err) {
@@ -992,6 +1015,23 @@ export function RenamePreview() {
               : `Rename ${targetPhotos.length} Photos`}
         </button>
       </div>
+
+      {/* Payment overlay */}
+      {showPayment && (
+        <PaymentOverlay
+          onClose={async () => {
+            setShowPayment(false);
+            // Refresh balance after payment dialog closes
+            if (isAuthenticated && user) {
+              try {
+                const newBalance = await getRenameBalance(user.id);
+                setRenameBalance(newBalance);
+              } catch {}
+            }
+          }}
+          photosToRename={targetPhotos.length}
+        />
+      )}
     </div>
   );
 }

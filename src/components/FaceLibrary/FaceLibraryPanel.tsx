@@ -141,7 +141,7 @@ export function FaceLibraryPanel() {
           Face Library
           {faces.length > 0 && (
             <span className="font-normal text-gray-500 ml-1">
-              ({faces.length}/15)
+              ({faces.length}/25)
             </span>
           )}
         </h3>

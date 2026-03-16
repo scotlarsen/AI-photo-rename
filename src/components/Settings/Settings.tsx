@@ -16,7 +16,7 @@ export function Settings() {
   } = useSettingsStore();
 
   return (
-    <div className="max-w-2xl mx-auto p-6 space-y-6">
+    <div className="max-w-2xl mx-auto p-6 space-y-6 overflow-y-auto h-full">
       <h2 className="text-xl font-bold text-gray-900">Settings</h2>
 
       {/* Account */}

@@ -112,3 +112,21 @@ export async function getPaymentHistory(userId: string) {
   if (error) throw error;
   return data;
 }
+
+export async function requestRefund(paymentId: string): Promise<{
+  success: boolean;
+  refunds_remaining: number;
+  amount_refunded_cents: number;
+  error?: string;
+}> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) throw new Error("Not authenticated");
+
+  const response = await supabase.functions.invoke("process-refund", {
+    body: { payment_id: paymentId },
+    headers: { Authorization: `Bearer ${session.access_token}` },
+  });
+
+  if (response.error) throw response.error;
+  return response.data;
+}

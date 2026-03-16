@@ -162,12 +162,10 @@ pub async fn list_faces(data_dir: String) -> Result<Vec<FaceEntryWithImage>, Str
 pub async fn add_face(data_dir: String, name: String, source_image_path: String) -> Result<FaceEntryWithImage, String> {
     let mut library = load_library(&data_dir)?;
 
-    // If a face with this name exists, remove the old one first (replace)
-    if let Some(pos) = library.faces.iter().position(|f| f.name.eq_ignore_ascii_case(&name)) {
-        let old_entry = library.faces.remove(pos);
-        let _ = std::fs::remove_file(&old_entry.image_path);
-    } else if library.faces.len() >= 15 {
-        return Err("Maximum 15 faces per library".to_string());
+    // Allow multiple faces with the same name (e.g., same person at different ages,
+    // or different people with the same name)
+    if library.faces.len() >= 25 {
+        return Err("Maximum 25 faces per library".to_string());
     }
 
     let id = uuid::Uuid::new_v4().to_string();
@@ -175,10 +173,14 @@ pub async fn add_face(data_dir: String, name: String, source_image_path: String)
     std::fs::create_dir_all(&face_dir)
         .map_err(|e| format!("Failed to create face library dir: {}", e))?;
 
-    // Copy the source image to the face library
+    // Copy the source image to the face library, applying EXIF orientation correction
     let dest_path = face_dir.join(format!("{}.jpg", id));
-    std::fs::copy(&source_image_path, &dest_path)
-        .map_err(|e| format!("Failed to copy face image: {}", e))?;
+    let source_img = image::open(&source_image_path)
+        .map_err(|e| format!("Failed to open face image: {}", e))?;
+    let orientation = read_exif_orientation(&source_image_path);
+    let oriented = apply_orientation(source_img, orientation);
+    oriented.save(&dest_path)
+        .map_err(|e| format!("Failed to save face image: {}", e))?;
 
     let image_path = dest_path.to_string_lossy().to_string();
     let data_url = file_to_data_url(&image_path);
