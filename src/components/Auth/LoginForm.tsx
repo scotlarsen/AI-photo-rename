@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useAuthStore } from "../../stores/authStore";
 import { signIn, getProfile, getRenameBalance } from "../../lib/supabase";
+import { friendlyAuthError } from "../../lib/authErrors";
 
 interface LoginFormProps {
   onSwitchToSignup: () => void;
+  onSuccess?: () => void;
 }
 
-export function LoginForm({ onSwitchToSignup }: LoginFormProps) {
+export function LoginForm({ onSwitchToSignup, onSuccess }: LoginFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -22,15 +24,19 @@ export function LoginForm({ onSwitchToSignup }: LoginFormProps) {
       const data = await signIn(email, password);
       if (data.user) {
         setUser(data.user);
+        onSuccess?.();
 
-        // Load profile data
-        const profile = await getProfile(data.user.id);
-        setAiConsentGiven(profile.ai_consent_given);
-        const balance = await getRenameBalance(data.user.id);
-        setRenameBalance(balance);
+        // Load profile data in background — don't block modal close
+        const userId = data.user.id;
+        getProfile(userId)
+          .then((profile) => setAiConsentGiven(profile.ai_consent_given))
+          .catch((err) => console.warn("Failed to load profile:", err));
+        getRenameBalance(userId)
+          .then((balance) => setRenameBalance(balance))
+          .catch((err) => console.warn("Failed to load balance:", err));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(friendlyAuthError(err));
     } finally {
       setLoading(false);
     }

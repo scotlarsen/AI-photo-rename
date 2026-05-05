@@ -85,7 +85,7 @@ pub async fn generate_copy_plan(
 #[tauri::command]
 pub async fn execute_rename_plan(mut plan: RenamePlan) -> Result<RenamePlan, String> {
     let mut success_count = 0;
-    let mut fail_count = 0;
+    let mut _fail_count = 0;
     let is_copy = plan.is_copy;
 
     for entry in &mut plan.entries {
@@ -95,7 +95,11 @@ pub async fn execute_rename_plan(mut plan: RenamePlan) -> Result<RenamePlan, Str
 
         let old_path = Path::new(&entry.original_path);
         let new_path = Path::new(&entry.new_path);
-        log::info!("[rename] processing: {} -> {}", old_path.display(), new_path.display());
+        log::info!(
+            "[rename] processing: {} -> {}",
+            old_path.display(),
+            new_path.display()
+        );
 
         // Create parent directory if needed
         if let Some(parent) = new_path.parent() {
@@ -104,23 +108,25 @@ pub async fn execute_rename_plan(mut plan: RenamePlan) -> Result<RenamePlan, Str
             }
         }
 
-        // Safety check: don't overwrite existing files
-        if new_path.exists() && (!is_copy || old_path != new_path) {
-            entry.status = RenameStatus::Failed(format!(
-                "Target file already exists: {}",
-                entry.new_name
-            ));
-            fail_count += 1;
+        // If source and target are the same file, skip (already has the right name)
+        if old_path == new_path {
+            entry.status = RenameStatus::Skipped;
+            continue;
+        }
+
+        // Safety check: don't overwrite a DIFFERENT existing file
+        if new_path.exists() {
+            entry.status =
+                RenameStatus::Failed(format!("Target file already exists: {}", entry.new_name));
+            _fail_count += 1;
             continue;
         }
 
         // Verify source exists before attempting operation
         if !old_path.exists() {
-            entry.status = RenameStatus::Failed(format!(
-                "Source file not found: {}",
-                entry.original_path
-            ));
-            fail_count += 1;
+            entry.status =
+                RenameStatus::Failed(format!("Source file not found: {}", entry.original_path));
+            _fail_count += 1;
             continue;
         }
 
@@ -140,7 +146,7 @@ pub async fn execute_rename_plan(mut plan: RenamePlan) -> Result<RenamePlan, Str
                     "{} (src: {}, dst: {})",
                     e, entry.original_path, entry.new_path
                 ));
-                fail_count += 1;
+                _fail_count += 1;
             }
         }
     }
@@ -178,8 +184,7 @@ pub async fn undo_last_rename() -> Result<RenamePlan, String> {
                             entry.status = RenameStatus::Undone;
                         }
                         Err(e) => {
-                            entry.status =
-                                RenameStatus::Failed(format!("Undo failed: {}", e));
+                            entry.status = RenameStatus::Failed(format!("Undo failed: {}", e));
                         }
                     }
                 } else {
@@ -192,8 +197,7 @@ pub async fn undo_last_rename() -> Result<RenamePlan, String> {
                             entry.status = RenameStatus::Undone;
                         }
                         Err(e) => {
-                            entry.status =
-                                RenameStatus::Failed(format!("Undo failed: {}", e));
+                            entry.status = RenameStatus::Failed(format!("Undo failed: {}", e));
                         }
                     }
                 }

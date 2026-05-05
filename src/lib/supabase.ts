@@ -8,9 +8,35 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 // Auth helpers
 export async function signUp(email: string, password: string) {
-  const { data, error } = await supabase.auth.signUp({ email, password });
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      // Use OTP code instead of magic link — works in desktop apps
+      // where email links would open a browser instead of the app
+      emailRedirectTo: undefined,
+    },
+  });
   if (error) throw error;
   return data;
+}
+
+export async function verifyOtp(email: string, token: string) {
+  const { data, error } = await supabase.auth.verifyOtp({
+    email,
+    token,
+    type: "signup",
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function resendVerification(email: string) {
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email,
+  });
+  if (error) throw error;
 }
 
 export async function signIn(email: string, password: string) {

@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { usePhotoStore } from "../../stores/photoStore";
 import { useSettingsStore } from "../../stores/settingsStore";
@@ -13,15 +13,10 @@ import {
   canUndo,
   fixOrientation,
   rotateImagesBatch,
-  listFaces,
-  detectFaces,
-  addFace,
 } from "../../lib/tauri-commands";
 import { formatCost, costSummary } from "../../lib/gemini-cost";
 import { useAuthStore, addOfflineUsage, getOfflineUsage, clearOfflineUsage } from "../../stores/authStore";
-import { useFaceStore } from "../../stores/faceStore";
 import { getRenameBalance, recordUsage } from "../../lib/supabase";
-import { appDataDir } from "@tauri-apps/api/path";
 import { PaymentOverlay } from "../Payment/PaymentOverlay";
 import type { RenamePlan } from "../../types/rename";
 
@@ -38,124 +33,32 @@ export function RenamePreview() {
     setCurrentView,
   } = usePhotoStore();
 
-  const { renameMode, setRenameMode, copyDestination, setCopyDestination, autoRotate, setAutoRotate, geminiEndpoint } =
+  const { renameMode, setRenameMode, copyDestination, setCopyDestination, autoRotate, setAutoRotate, geminiEndpoint, thumbnailSize, setThumbnailSize } =
     useSettingsStore();
-  const { user, isAuthenticated, renameBalance, setRenameBalance } = useAuthStore();
-  const { aiReady, enrichmentStatus, aiGenerating, aiCostEstimate, aiPhotosProcessed } = usePhotoStore();
-  const { generateAiDescriptions, cancelAiDescriptions } = usePhotos();
 
-  const {
-    faces,
-    setFaces,
-    detectedFaces,
-    setDetectedFaces,
-    isDetecting,
-    setIsDetecting,
-    addFaceEntry,
-  } = useFaceStore();
+  // Map the user's thumbnail-size setting to concrete Tailwind sizes for
+  // both the image and its column. Column is slightly wider than the image
+  // to leave breathing room next to the original filename.
+  const thumbSizes = {
+    small: { img: "w-12 h-12", col: "w-16" },
+    medium: { img: "w-20 h-20", col: "w-24" },
+    large: { img: "w-32 h-32", col: "w-36" },
+    xlarge: { img: "w-48 h-48", col: "w-52" },
+  } as const;
+  const thumbCls = thumbSizes[thumbnailSize];
+  const { user, isAuthenticated, renameBalance, setRenameBalance } = useAuthStore();
+  const { aiReady, enrichmentStatus, aiGenerating, aiCostEstimate, aiPhotosProcessed, transientlyFailedPaths } = usePhotoStore();
+  const { generateAiDescriptions, cancelAiDescriptions } = usePhotos();
 
   const [undoAvailable, setUndoAvailable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [completedPlan, setCompletedPlan] = useState<RenamePlan | null>(null);
-  const [dataDir, setDataDir] = useState("");
-  const [newFaceName, setNewFaceName] = useState<Record<string, string>>({});
-  const [faceError, setFaceError] = useState<string | null>(null);
-  const [faceScanProgress, setFaceScanProgress] = useState<{ current: number; total: number } | null>(null);
-  const [faceScanSelection, setFaceScanSelection] = useState<Set<string>>(new Set());
-  const [showFacePhotoSelector, setShowFacePhotoSelector] = useState(false);
+  // User overrides for individual file new names (filePath -> custom name)
+  const [nameOverrides, setNameOverrides] = useState<Record<string, string>>({});
+  const [editingPath, setEditingPath] = useState<string | null>(null);
   const [showPayment, setShowPayment] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  // Load face library and data dir on mount
-  useEffect(() => {
-    (async () => {
-      const dir = await appDataDir();
-      setDataDir(dir);
-      try {
-        const faceList = await listFaces(dir);
-        setFaces(faceList);
-      } catch (err) {
-        console.error("Failed to load face library:", err);
-      }
-    })();
-  }, [setFaces]);
-
-  const faceScanPhotos = faceScanSelection.size > 0
-    ? photos.filter((p) => faceScanSelection.has(p.file_path))
-    : photos;
-
-  const toggleFaceScanPhoto = (filePath: string) => {
-    setFaceScanSelection((prev) => {
-      const next = new Set(prev);
-      if (next.has(filePath)) {
-        next.delete(filePath);
-      } else {
-        next.add(filePath);
-      }
-      return next;
-    });
-  };
-
-  const handleScanForFaces = async () => {
-    if (!geminiEndpoint) {
-      setFaceError("AI endpoint not configured. Enable AI in settings.");
-      return;
-    }
-    setFaceError(null);
-    setIsDetecting(true);
-    setFaceScanProgress(null);
-
-    try {
-      const photosToScan = faceScanPhotos;
-      const outputDir = dataDir + "/face_crops";
-      const allDetected: Awaited<ReturnType<typeof detectFaces>>  = [];
-
-      for (let i = 0; i < photosToScan.length; i++) {
-        setFaceScanProgress({ current: i + 1, total: photosToScan.length });
-        try {
-          const faces = await detectFaces(photosToScan[i].file_path, geminiEndpoint, outputDir);
-          allDetected.push(...faces);
-        } catch (err) {
-          console.warn(`Face detection failed for photo ${i + 1}:`, err);
-        }
-      }
-
-      setDetectedFaces(allDetected);
-      setFaceScanProgress(null);
-      if (allDetected.length === 0) {
-        setFaceError("No faces detected in the scanned photos.");
-      }
-    } catch (err) {
-      setFaceError(String(err));
-    } finally {
-      setIsDetecting(false);
-      setFaceScanProgress(null);
-    }
-  };
-
-  const handleAddDetectedFace = async (faceId: string) => {
-    const name = newFaceName[faceId]?.trim();
-    if (!name) return;
-    const detected = detectedFaces.find((f) => f.id === faceId);
-    if (!detected) return;
-    try {
-      const entry = await addFace(dataDir, name, detected.crop_path);
-      addFaceEntry(entry);
-      setDetectedFaces(detectedFaces.filter((f) => f.id !== faceId));
-      setNewFaceName((prev) => {
-        const next = { ...prev };
-        delete next[faceId];
-        return next;
-      });
-    } catch (err) {
-      setFaceError(String(err));
-    }
-  };
-
-  const handleDismissDetected = (faceId: string) => {
-    setDetectedFaces(detectedFaces.filter((f) => f.id !== faceId));
-  };
 
   // Determine which photos will be renamed (selected or all)
   const targetPhotos =
@@ -166,8 +69,9 @@ export function RenamePreview() {
   // Generate preview entries using client-side template engine
   const previewEntries = targetPhotos.map((photo, index) => ({
     originalName: photo.file_name,
-    newName: renderTemplate(templatePattern, photo, index + 1),
+    newName: nameOverrides[photo.file_path] || renderTemplate(templatePattern, photo, index + 1),
     filePath: photo.file_path,
+    thumbnailPath: photo.thumbnail_path,
   }));
 
   const insertTokenAtCursor = useCallback(
@@ -211,6 +115,10 @@ export function RenamePreview() {
       setError("Please select a destination folder for copies.");
       return;
     }
+
+    // Implicitly dismiss the AI-description banner — if the user is clicking
+    // Rename, they've decided to proceed with whatever state they have.
+    usePhotoStore.getState().setAiReady(false);
 
     try {
       setIsRenaming(true);
@@ -290,6 +198,19 @@ export function RenamePreview() {
         );
       } else {
         plan = await generateRenamePlan(latestTargetPhotos, templatePattern);
+      }
+      // Apply user name overrides to the plan
+      if (Object.keys(nameOverrides).length > 0) {
+        for (const entry of plan.entries) {
+          const overrideName = nameOverrides[entry.original_path];
+          if (overrideName) {
+            entry.new_name = overrideName;
+            // Also update new_path — replace the filename portion while keeping the directory
+            const pathParts = entry.new_path.replace(/\\/g, "/").split("/");
+            pathParts[pathParts.length - 1] = overrideName;
+            entry.new_path = pathParts.join("/");
+          }
+        }
       }
       console.log("[RenamePreview] plan generated:", plan.entries.length, "entries. First entry:", JSON.stringify(plan.entries[0]));
 
@@ -491,6 +412,7 @@ export function RenamePreview() {
           <button
             onClick={handleBack}
             className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+            title="Return to the photo grid view"
           >
             Back to Photos
           </button>
@@ -499,6 +421,7 @@ export function RenamePreview() {
               <button
                 onClick={handleUndo}
                 className="px-4 py-2 text-sm font-medium text-orange-600 border border-orange-300 rounded-md hover:bg-orange-50 dark:hover:bg-orange-900/30"
+                title="Undo the last rename and restore original filenames"
               >
                 Undo
               </button>
@@ -506,6 +429,7 @@ export function RenamePreview() {
             <button
               onClick={handleNewRename}
               className="px-4 py-2 text-sm font-medium text-blue-600 border border-blue-300 rounded-md hover:bg-blue-50 dark:hover:bg-blue-900/30"
+              title="Set up another batch of renames with a new template"
             >
               Rename More
             </button>
@@ -518,15 +442,16 @@ export function RenamePreview() {
   // ===== EDITING VIEW — template, options, preview, execute button =====
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
-      {/* Scrollable content */}
-      <div className="flex-1 overflow-y-auto px-6 py-4">
+      {/* Vertical layout: top sections stay their natural size; the preview
+          list grows to fill the remaining space. */}
+      <div className="flex-1 flex flex-col overflow-hidden px-6 py-4">
       {/* Header with back button */}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
           <button
             onClick={handleBack}
             className="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md transition-colors"
-            title="Back to photos"
+            title="Return to the photo grid view"
           >
             <svg
               className="w-5 h-5"
@@ -580,6 +505,7 @@ export function RenamePreview() {
           onChange={(e) => setTemplatePattern(e.target.value)}
           className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-mono bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
           placeholder="{date}_{location}_{description}.{ext}"
+          title="Enter your naming template using tokens like {date}, {description}, {people}"
         />
         <TokenPicker onInsertToken={insertTokenAtCursor} />
       </div>
@@ -604,14 +530,52 @@ export function RenamePreview() {
             <button
               onClick={() => usePhotoStore.getState().setAiReady(false)}
               className="px-3 py-1.5 text-sm text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-600 rounded-md hover:bg-purple-100 dark:hover:bg-purple-800"
+              title="Skip AI descriptions. {description} and {people} tokens won't be available."
             >
               Skip
             </button>
             <button
-              onClick={generateAiDescriptions}
+              onClick={() => generateAiDescriptions(targetPhotos)}
               className="px-4 py-1.5 text-sm font-medium text-white bg-purple-600 rounded-md hover:bg-purple-700 transition-colors"
+              title="Send photos to AI to generate descriptions for better filenames"
             >
               Generate ({targetPhotos.length} photos)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Transient AI failures — upstream was overloaded, offer retry */}
+      {transientlyFailedPaths.length > 0 && !enrichmentStatus && !aiGenerating && (
+        <div className="mb-4 px-4 py-3 bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 rounded-lg flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium text-amber-900 dark:text-amber-100">
+              {transientlyFailedPaths.length} photo{transientlyFailedPaths.length === 1 ? "" : "s"} couldn&apos;t be captioned — Google Gemini was overloaded.
+            </p>
+            <p className="text-xs text-amber-800 dark:text-amber-200 mt-0.5">
+              The service usually recovers in a few minutes. Retry when ready, or skip and rename without AI descriptions for these files.
+            </p>
+          </div>
+          <div className="flex gap-2 ml-4 shrink-0">
+            <button
+              onClick={() => usePhotoStore.getState().setTransientlyFailedPaths([])}
+              className="px-3 py-1.5 text-sm text-amber-800 dark:text-amber-200 border border-amber-400 dark:border-amber-600 rounded-md hover:bg-amber-100 dark:hover:bg-amber-800"
+              title="Skip these photos — rename will use filename fallback"
+            >
+              Skip
+            </button>
+            <button
+              onClick={() => {
+                const failed = new Set(usePhotoStore.getState().transientlyFailedPaths);
+                const toRetry = photos.filter((p) => failed.has(p.file_path));
+                // Clear BEFORE retrying so the list reflects only newly-failed files
+                usePhotoStore.getState().setTransientlyFailedPaths([]);
+                void generateAiDescriptions(toRetry);
+              }}
+              className="px-4 py-1.5 text-sm font-medium text-white bg-amber-600 rounded-md hover:bg-amber-700 transition-colors"
+              title="Retry the failed photos"
+            >
+              Retry {transientlyFailedPaths.length}
             </button>
           </div>
         </div>
@@ -630,6 +594,7 @@ export function RenamePreview() {
             <button
               onClick={cancelAiDescriptions}
               className="px-3 py-1 text-xs font-medium text-red-600 border border-red-300 rounded-md hover:bg-red-50 dark:text-red-400 dark:border-red-600 dark:hover:bg-red-900/30 transition-colors"
+              title="Stop generating AI descriptions for remaining photos"
             >
               Stop
             </button>
@@ -643,210 +608,6 @@ export function RenamePreview() {
           <span className="text-xs text-amber-700 dark:text-amber-300">
             Gemini API cost this session: {formatCost(aiCostEstimate)} ({aiPhotosProcessed} photo{aiPhotosProcessed !== 1 ? "s" : ""} captioned)
           </span>
-        </div>
-      )}
-
-      {/* Face scanning banner */}
-      {!isDetecting && detectedFaces.length === 0 && (
-        <div className="mb-4 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-800 rounded-lg">
-          <div className="px-4 py-3 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-indigo-800 dark:text-indigo-200">
-                {faces.length > 0
-                  ? `Face Library: ${faces.length} face${faces.length !== 1 ? "s" : ""} saved`
-                  : "Scan photos to detect and name faces"}
-              </p>
-              <p className="text-xs text-indigo-600 dark:text-indigo-400 mt-0.5">
-                {faces.length > 0
-                  ? "Scan again to find new faces, or use {people} in your template."
-                  : "Enable the {people} token by building a face library from your photos."}
-              </p>
-            </div>
-            <div className="flex items-center gap-2 ml-4 shrink-0">
-              <button
-                onClick={() => setShowFacePhotoSelector(!showFacePhotoSelector)}
-                className="px-3 py-1.5 text-xs text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-600 rounded-md hover:bg-indigo-100 dark:hover:bg-indigo-800 transition-colors"
-              >
-                {faceScanSelection.size > 0
-                  ? `${faceScanSelection.size} selected`
-                  : "Select Photos"}
-              </button>
-              <button
-                onClick={handleScanForFaces}
-                disabled={!geminiEndpoint}
-                className="px-4 py-1.5 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                {faces.length > 0 ? "Scan for New Faces" : `Scan ${faceScanSelection.size > 0 ? faceScanSelection.size : "All " + photos.length} Photos`}
-              </button>
-            </div>
-          </div>
-
-          {/* Face library thumbnails */}
-          {faces.length > 0 && (
-            <div className="px-4 pb-2 border-t border-indigo-200 dark:border-indigo-700 pt-2">
-              <div className="flex gap-3 overflow-x-auto pb-1">
-                {faces.map((face) => (
-                  <div key={face.id} className="flex flex-col items-center shrink-0">
-                    <img
-                      src={face.data_url}
-                      alt={face.name}
-                      className="w-10 h-10 rounded-full object-cover border-2 border-indigo-300 dark:border-indigo-600"
-                    />
-                    <span className="text-[10px] text-indigo-700 dark:text-indigo-300 mt-0.5 max-w-[48px] truncate">
-                      {face.name}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Photo selector strip */}
-          {showFacePhotoSelector && (
-            <div className="px-4 pb-3 border-t border-indigo-200 dark:border-indigo-700 pt-2">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs text-indigo-600 dark:text-indigo-400">
-                  Click photos to select which ones to scan for faces
-                  {faceScanSelection.size > 0 && (
-                    <> — {faceScanSelection.size} of {photos.length} selected</>
-                  )}
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setFaceScanSelection(new Set(photos.map((p) => p.file_path)))}
-                    className="text-xs text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-200"
-                  >
-                    Select All
-                  </button>
-                  <button
-                    onClick={() => setFaceScanSelection(new Set())}
-                    className="text-xs text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-200"
-                  >
-                    Clear
-                  </button>
-                </div>
-              </div>
-              <div className="flex gap-1.5 overflow-x-auto pb-1">
-                {photos.map((photo) => {
-                  const isSelected = faceScanSelection.has(photo.file_path);
-                  return (
-                    <button
-                      key={photo.file_path}
-                      onClick={() => toggleFaceScanPhoto(photo.file_path)}
-                      className={`shrink-0 w-14 h-14 rounded-md overflow-hidden border-2 transition-all ${
-                        isSelected
-                          ? "border-indigo-500 ring-1 ring-indigo-400 opacity-100"
-                          : "border-transparent opacity-60 hover:opacity-90"
-                      }`}
-                      title={photo.file_name}
-                    >
-                      {photo.thumbnail_path ? (
-                        <img
-                          src={photo.thumbnail_path}
-                          alt={photo.file_name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center text-xs text-gray-500">
-                          ?
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Face scanning progress */}
-      {isDetecting && (
-        <div className="mb-4 px-4 py-3 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-800 rounded-lg">
-          <div className="flex items-center gap-2 mb-2">
-            <div className="w-4 h-4 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-            <span className="text-sm text-indigo-700 dark:text-indigo-300">
-              {faceScanProgress
-                ? `Scanning photo ${faceScanProgress.current} of ${faceScanProgress.total}...`
-                : "Preparing face scan..."}
-            </span>
-          </div>
-          {faceScanProgress && (
-            <div className="w-full bg-indigo-200 dark:bg-indigo-800 rounded-full h-1.5">
-              <div
-                className="bg-indigo-600 h-1.5 rounded-full transition-all duration-300"
-                style={{ width: `${(faceScanProgress.current / faceScanProgress.total) * 100}%` }}
-              />
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Face error */}
-      {faceError && (
-        <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-md text-sm text-red-700 dark:text-red-300">
-          {faceError}
-        </div>
-      )}
-
-      {/* Detected faces wizard */}
-      {detectedFaces.length > 0 && (
-        <div className="mb-4 bg-white dark:bg-gray-800 border border-indigo-200 dark:border-indigo-700 rounded-lg p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">
-              Detected Faces ({detectedFaces.length}) — Name the ones you want to keep
-            </h3>
-            <button
-              onClick={() => setDetectedFaces([])}
-              className="text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-            >
-              Dismiss All
-            </button>
-          </div>
-          <div className="grid grid-cols-5 gap-3">
-            {detectedFaces.map((face) => (
-              <div
-                key={face.id}
-                className="border border-indigo-100 dark:border-indigo-800 rounded-lg p-2 flex flex-col items-center gap-1.5"
-              >
-                <img
-                  src={face.data_url}
-                  alt="Detected face"
-                  className="w-20 h-20 rounded-full object-cover border-2 border-indigo-100 dark:border-indigo-800"
-                />
-                <input
-                  type="text"
-                  placeholder="Name..."
-                  value={newFaceName[face.id] || ""}
-                  onChange={(e) =>
-                    setNewFaceName((prev) => ({
-                      ...prev,
-                      [face.id]: e.target.value,
-                    }))
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") handleAddDetectedFace(face.id);
-                  }}
-                  className="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200"
-                />
-                <div className="flex gap-1">
-                  <button
-                    onClick={() => handleAddDetectedFace(face.id)}
-                    disabled={!newFaceName[face.id]?.trim()}
-                    className="px-2 py-0.5 text-xs text-green-700 border border-green-300 rounded hover:bg-green-50 disabled:opacity-40"
-                  >
-                    Save
-                  </button>
-                  <button
-                    onClick={() => handleDismissDetected(face.id)}
-                    className="px-2 py-0.5 text-xs text-gray-500 border border-gray-300 rounded hover:bg-gray-50"
-                  >
-                    Skip
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
       )}
 
@@ -913,6 +674,7 @@ export function RenamePreview() {
             <button
               onClick={handleSelectCopyDest}
               className="px-3 py-2 text-sm font-medium text-blue-600 border border-blue-300 rounded-md hover:bg-blue-50 dark:hover:bg-blue-900/30"
+              title="Choose a destination folder for renamed copies"
             >
               Browse...
             </button>
@@ -927,6 +689,7 @@ export function RenamePreview() {
               checked={autoRotate}
               onChange={(e) => setAutoRotate(e.target.checked)}
               className="text-blue-600 rounded"
+              title="Automatically fix photo orientation using EXIF data and AI detection"
             />
             <div>
               <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -940,33 +703,72 @@ export function RenamePreview() {
         </div>
       </div>
 
-      {/* Preview — all entries in scrollable list */}
-      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden mb-4">
-        <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-700">
+      {/* Preview — fills the remaining vertical space; only the rows scroll */}
+      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden mb-4 flex-1 min-h-0 flex flex-col">
+        <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-700 shrink-0 flex items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">
             Preview
             <span className="text-xs font-normal text-gray-500 dark:text-gray-400 ml-2">
               ({targetPhotos.length} photo{targetPhotos.length !== 1 ? "s" : ""})
             </span>
           </h3>
+          <div className="flex items-center gap-1 text-xs">
+            <span className="text-gray-500 dark:text-gray-400 mr-1">Thumbnail:</span>
+            {(
+              [
+                { id: "small", label: "S" },
+                { id: "medium", label: "M" },
+                { id: "large", label: "L" },
+                { id: "xlarge", label: "XL" },
+              ] as const
+            ).map(({ id, label }) => (
+              <button
+                key={id}
+                onClick={() => setThumbnailSize(id)}
+                className={`px-2 py-0.5 rounded border text-xs font-medium transition-colors ${
+                  thumbnailSize === id
+                    ? "bg-blue-50 dark:bg-blue-900/40 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300"
+                    : "border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700"
+                }`}
+                title={`Set thumbnail size to ${id}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="grid grid-cols-[1fr_auto_1fr] gap-0 bg-gray-50 dark:bg-gray-700 px-4 py-2 border-b border-gray-200 dark:border-gray-600 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+        <div className="grid grid-cols-[auto_1fr_auto_1fr] gap-0 bg-gray-50 dark:bg-gray-700 px-4 py-2 border-b border-gray-200 dark:border-gray-600 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide shrink-0">
+          <span className={thumbCls.col}></span>
           <span>Original</span>
           <span className="px-4">→</span>
           <span>New Name</span>
         </div>
-        <div className="max-h-96 overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-y-auto">
           {previewEntries.map((entry, index) => {
             const hasChanged = entry.originalName !== entry.newName;
+            const isEditing = editingPath === entry.filePath;
+            const isOverridden = !!nameOverrides[entry.filePath];
             return (
               <div
                 key={entry.filePath}
-                className={`grid grid-cols-[1fr_auto_1fr] gap-0 px-4 py-2.5 border-b border-gray-100 dark:border-gray-700 text-sm ${
+                className={`grid grid-cols-[auto_1fr_auto_1fr] gap-0 px-4 py-1.5 border-b border-gray-100 dark:border-gray-700 text-sm items-center ${
                   index % 2 === 0
                     ? "bg-white dark:bg-gray-800"
                     : "bg-gray-50/50 dark:bg-gray-800/50"
                 }`}
               >
+                {/* Thumbnail — size from user's Display setting */}
+                <div className={`${thumbCls.col} pr-3`}>
+                  {entry.thumbnailPath ? (
+                    <img
+                      src={entry.thumbnailPath}
+                      alt=""
+                      className={`${thumbCls.img} rounded object-cover`}
+                    />
+                  ) : (
+                    <div className={`${thumbCls.img} rounded bg-gray-200 dark:bg-gray-700`} />
+                  )}
+                </div>
                 <span
                   className="font-mono text-gray-600 dark:text-gray-400 truncate"
                   title={entry.originalName}
@@ -974,16 +776,49 @@ export function RenamePreview() {
                   {entry.originalName}
                 </span>
                 <span className="px-4 text-gray-400 dark:text-gray-500">→</span>
-                <span
-                  className={`font-mono truncate ${
-                    hasChanged
-                      ? "text-blue-700 dark:text-blue-400 font-medium"
-                      : "text-gray-400 dark:text-gray-500"
-                  }`}
-                  title={entry.newName}
-                >
-                  {entry.newName}
-                </span>
+                {/* Editable new name */}
+                {isEditing ? (
+                  <input
+                    type="text"
+                    defaultValue={entry.newName}
+                    autoFocus
+                    onBlur={(e) => {
+                      const val = e.target.value.trim();
+                      if (val && val !== renderTemplate(templatePattern, targetPhotos[index], index + 1)) {
+                        setNameOverrides((prev) => ({ ...prev, [entry.filePath]: val }));
+                      } else {
+                        setNameOverrides((prev) => {
+                          const next = { ...prev };
+                          delete next[entry.filePath];
+                          return next;
+                        });
+                      }
+                      setEditingPath(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                      if (e.key === "Escape") setEditingPath(null);
+                    }}
+                    className="font-mono text-sm px-1 py-0.5 border border-blue-400 rounded bg-white dark:bg-gray-900 text-blue-700 dark:text-blue-400 w-full"
+                  />
+                ) : (
+                  <span
+                    className={`font-mono truncate cursor-pointer hover:underline ${
+                      isOverridden
+                        ? "text-orange-600 dark:text-orange-400 font-medium"
+                        : hasChanged
+                          ? "text-blue-700 dark:text-blue-400 font-medium"
+                          : "text-gray-400 dark:text-gray-500"
+                    }`}
+                    title={`${entry.newName} (click to edit)`}
+                    onClick={() => setEditingPath(entry.filePath)}
+                  >
+                    {entry.newName}
+                    {isOverridden && (
+                      <span className="ml-1 text-[10px] text-orange-400">(edited)</span>
+                    )}
+                  </span>
+                )}
               </div>
             );
           })}
@@ -997,14 +832,27 @@ export function RenamePreview() {
         <button
           onClick={handleBack}
           className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+          title="Return to the photo grid view"
         >
           Back to Photos
         </button>
 
         <button
           onClick={handleExecute}
-          disabled={isRenaming || targetPhotos.length === 0 || (renameMode === "copy" && !copyDestination)}
+          disabled={
+            isRenaming ||
+            targetPhotos.length === 0 ||
+            (renameMode === "copy" && !copyDestination) ||
+            !!aiGenerating
+          }
           className="px-6 py-2 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          title={
+            aiGenerating
+              ? "Wait for AI generation to complete"
+              : aiReady
+                ? "Rename now — will skip AI description generation"
+                : "Apply the new filenames to your photos"
+          }
         >
           {isRenaming
             ? renameMode === "copy"

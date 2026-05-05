@@ -13,8 +13,11 @@ interface SettingsState {
   geminiEndpoint: string;
 
   // Display
-  thumbnailSize: "small" | "medium" | "large";
+  thumbnailSize: "small" | "medium" | "large" | "xlarge";
   darkMode: boolean;
+
+  // Folder memory
+  lastFolder: string;
 
   // Actions
   setPreviewBeforeRename: (value: boolean) => void;
@@ -24,8 +27,9 @@ interface SettingsState {
   setAutoRotate: (value: boolean) => void;
   setAiEnabled: (value: boolean) => void;
   setGeminiEndpoint: (value: string) => void;
-  setThumbnailSize: (size: "small" | "medium" | "large") => void;
+  setThumbnailSize: (size: "small" | "medium" | "large" | "xlarge") => void;
   setDarkMode: (value: boolean) => void;
+  setLastFolder: (path: string) => void;
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
@@ -40,6 +44,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     : "",
   thumbnailSize: "medium",
   darkMode: false,
+  lastFolder: localStorage.getItem("scenestamp_last_folder") || "",
 
   setPreviewBeforeRename: (previewBeforeRename) => set({ previewBeforeRename }),
   setRecursiveScan: (recursiveScan) => set({ recursiveScan }),
@@ -50,4 +55,8 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setGeminiEndpoint: (geminiEndpoint) => set({ geminiEndpoint }),
   setThumbnailSize: (thumbnailSize) => set({ thumbnailSize }),
   setDarkMode: (darkMode) => set({ darkMode }),
+  setLastFolder: (lastFolder) => {
+    localStorage.setItem("scenestamp_last_folder", lastFolder);
+    set({ lastFolder });
+  },
 }));

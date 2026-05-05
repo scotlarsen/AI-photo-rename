@@ -18,7 +18,7 @@ interface PhotoState {
   templatePattern: string;
 
   // UI state
-  currentView: "grid" | "preview" | "settings";
+  currentView: "grid" | "preview" | "clusters" | "settings";
   enrichmentStatus: string | null;
   aiReady: boolean;
 
@@ -28,6 +28,17 @@ interface PhotoState {
   // AI cost tracking (dev)
   aiCostEstimate: number;
   aiPhotosProcessed: number;
+
+  // Photos whose AI-caption call failed after all retries due to a transient
+  // upstream condition (Gemini 503/429/timeout). Surfaced in the UI so the
+  // user can choose to retry just these files when the API recovers.
+  transientlyFailedPaths: string[];
+
+  // When true, navigating to "clusters" view should auto-start a scan, and
+  // on completion auto-advance to "preview". Set when the user picks
+  // "Detect & organize faces" in the photo grid before clicking
+  // Preview & Rename.
+  pendingOrganizeThenRename: boolean;
 
   // Actions
   setPhotos: (photos: PhotoMetadata[]) => void;
@@ -42,12 +53,14 @@ interface PhotoState {
   setRenamePlan: (plan: RenamePlan | null) => void;
   setIsRenaming: (renaming: boolean) => void;
   setTemplatePattern: (pattern: string) => void;
-  setCurrentView: (view: "grid" | "preview" | "settings") => void;
+  setCurrentView: (view: "grid" | "preview" | "clusters" | "settings") => void;
   setEnrichmentStatus: (status: string | null) => void;
   setAiReady: (ready: boolean) => void;
   setAiGenerating: (generating: boolean) => void;
   addAiCost: (photoCount: number) => void;
   resetAiCost: () => void;
+  setTransientlyFailedPaths: (paths: string[]) => void;
+  setPendingOrganizeThenRename: (pending: boolean) => void;
 }
 
 export const usePhotoStore = create<PhotoState>((set) => ({
@@ -64,6 +77,8 @@ export const usePhotoStore = create<PhotoState>((set) => ({
   aiGenerating: false,
   aiCostEstimate: 0,
   aiPhotosProcessed: 0,
+  transientlyFailedPaths: [],
+  pendingOrganizeThenRename: false,
 
   setPhotos: (photos) => set({ photos }),
   addPhotos: (newPhotos) =>
@@ -109,4 +124,8 @@ export const usePhotoStore = create<PhotoState>((set) => ({
       aiCostEstimate: state.aiCostEstimate + estimateCost(photoCount),
     })),
   resetAiCost: () => set({ aiCostEstimate: 0, aiPhotosProcessed: 0 }),
+  setTransientlyFailedPaths: (transientlyFailedPaths) =>
+    set({ transientlyFailedPaths }),
+  setPendingOrganizeThenRename: (pendingOrganizeThenRename) =>
+    set({ pendingOrganizeThenRename }),
 }));

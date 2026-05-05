@@ -1,11 +1,11 @@
 import { useState, useEffect } from "react";
 import { useAuthStore } from "../../stores/authStore";
-import { openCheckout } from "../../lib/paddle";
+import { openCheckout } from "../../lib/checkout";
 import { getPaymentHistory, getRenameBalance, requestRefund } from "../../lib/supabase";
 
 interface Payment {
   id: string;
-  paddle_transaction_id: string;
+  transaction_id: string;
   amount_cents: number;
   currency: string;
   renames_purchased: number;
@@ -23,9 +23,13 @@ export function UsagePanel() {
   const [refundingId, setRefundingId] = useState<string | null>(null);
   const [refundError, setRefundError] = useState<string | null>(null);
 
+  // renameBalance is the remaining credit count from the DB (free tier + purchased - used).
+  // We don't know the lifetime total, so we show remaining as a simple count.
   const freeTotal = 100;
-  const used = freeTotal - Math.max(0, renameBalance);
-  const percentage = Math.min(100, (used / freeTotal) * 100);
+  // For users who haven't purchased, cap shows 100. For purchasers, cap is their balance rounded up.
+  const totalCredits = renameBalance <= freeTotal ? freeTotal : Math.ceil(renameBalance / 100) * 100;
+  const used = Math.max(0, totalCredits - renameBalance);
+  const percentage = totalCredits > 0 ? Math.min(100, (used / totalCredits) * 100) : 0;
 
   // Load payment history when expanded
   useEffect(() => {
@@ -45,7 +49,7 @@ export function UsagePanel() {
     setPurchaseError(null);
     try {
       await openCheckout(user.id, user.email);
-      // Paddle opens an overlay — when it completes, we poll for updated balance
+      // Checkout opens in browser — poll for updated balance after
       // Use a brief delay then refresh balance
       setTimeout(async () => {
         try {
@@ -96,9 +100,9 @@ export function UsagePanel() {
         {/* Usage bar */}
         <div>
           <div className="flex justify-between text-sm mb-1">
-            <span className="text-gray-600 dark:text-gray-400">Renames used</span>
+            <span className="text-gray-600 dark:text-gray-400">Renames remaining</span>
             <span className="font-medium text-gray-900 dark:text-gray-100">
-              {used} / {freeTotal}
+              {renameBalance}
             </span>
           </div>
           <div className="w-full h-2 bg-gray-200 dark:bg-gray-600 rounded-full overflow-hidden">

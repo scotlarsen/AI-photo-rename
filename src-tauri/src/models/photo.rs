@@ -44,11 +44,25 @@ pub struct PhotoMetadata {
 
     // Thumbnail
     pub thumbnail_path: Option<String>,
+
+    /// Content-based hash (xxHash3-64) — stable across devices. Used as the
+    /// join key between photos and their face detections/clusters. See
+    /// docs/facial_recognition.md.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo_hash: Option<String>,
 }
 
 impl PhotoMetadata {
+    /// Location string for filenames. City truncated to 8 chars, country as code.
     pub fn location_string(&self) -> Option<String> {
-        match (&self.city, &self.country) {
+        let short_city = self.city.as_ref().map(|c| {
+            if c.len() > 8 {
+                c[..8].to_string()
+            } else {
+                c.clone()
+            }
+        });
+        match (&short_city, &self.country) {
             (Some(city), Some(country)) => Some(format!("{}-{}", city, country)),
             (Some(city), None) => Some(city.clone()),
             (None, Some(country)) => Some(country.clone()),

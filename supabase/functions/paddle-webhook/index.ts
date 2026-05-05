@@ -2,7 +2,6 @@
 // Handles transaction.completed and transaction.refunded events
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { hmac } from "https://deno.land/x/hmac@v2.0.1/mod.ts";
 
 const PADDLE_WEBHOOK_SECRET = Deno.env.get("PADDLE_WEBHOOK_SECRET") || "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -31,7 +30,18 @@ async function verifyPaddleSignature(
 
   // Reconstruct signed payload: ts:rawBody
   const signedPayload = `${ts}:${rawBody}`;
-  const expectedHash = hmac("sha256", PADDLE_WEBHOOK_SECRET, signedPayload, "utf8", "hex");
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(PADDLE_WEBHOOK_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, encoder.encode(signedPayload));
+  const expectedHash = Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 
   return expectedHash === h1;
 }
@@ -102,7 +112,22 @@ async function handleTransactionCompleted(data: Record<string, unknown>) {
 
   if (error) {
     console.error("Failed to insert payment:", error);
+    return;
   }
+
+  // Credit the user's rename balance
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("free_renames_remaining")
+    .eq("id", userId)
+    .single();
+
+  await supabase
+    .from("profiles")
+    .update({
+      free_renames_remaining: (profile?.free_renames_remaining || 0) + renamesPurchased,
+    })
+    .eq("id", userId);
 }
 
 async function handleTransactionRefunded(data: Record<string, unknown>) {
@@ -141,11 +166,21 @@ async function handleTransactionRefunded(data: Record<string, unknown>) {
     })
     .eq("id", payment.id);
 
-  // Increment refund count
+  // Increment refund count and deduct refunded renames
+  const { data: currentProfile } = await supabase
+    .from("profiles")
+    .select("free_renames_remaining")
+    .eq("id", payment.user_id)
+    .single();
+
   await supabase
     .from("profiles")
     .update({
       refund_count: (profile?.refund_count || 0) + 1,
+      free_renames_remaining: Math.max(
+        0,
+        (currentProfile?.free_renames_remaining || 0) - (payment.renames_purchased || 0)
+      ),
     })
     .eq("id", payment.user_id);
 }

@@ -1,0 +1,85 @@
+Precision=97.0% Recall=60.2% F1=74.3% AvgRawPhotoScore=65.3% AvgPhotoScore=66.5% TP=65 FP=2 FN=43
+MISSED angel_kelly_sophie.jpg                   expected=["Angel", "Kelly", "Sophie"]  predicted=["Angel", "Kelly"]  TP=2 FP=0 FN=1  score=66.7% raw=66.7%
+PERFECT ben_haruko.jpg                           expected=["haruko"]  predicted=["haruko"]  TP=1 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED bobbi_holly.jpg                          expected=["Bobbi", "Holly"]  predicted=["Holly"]  TP=1 FP=0 FN=1  score=50.0% raw=50.0%
+MISSED Brandon watching Benji.JPG               expected=["Brandon"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+MISSED brandon.jpg                              expected=["Brandon"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+MISSED brandon_dad_su.jpg                       expected=["Brandon", "Dad", "Su"]  predicted=["Brandon"]  TP=1 FP=0 FN=2  score=33.3% raw=33.3%
+PASS3  brandon_kiana_yumi_mom_paul_lynn_su_aud_haruko_sophie.jpg expected=["Brandon", "Kiana", "Yumi", "Mom", "Lynn", "Su", "haruko", "Sophie"]  predicted=["Yumi", "Mom", "haruko"]  TP=3 FP=0 FN=5  score=100.0% raw=100.0%
+PERFECT childs-drawing-card.jpg                  expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT church_group_Costa-Mesa-CA.jpg           expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT church_group_Costa-Mesa-CA_2.jpg         expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT city_scape_Sydney-Aus.jpg                expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT dad.jpg                                  expected=["Dad"]  predicted=["Dad"]  TP=1 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED dn-tom_wendy_man.jpg                     expected=["Wendy"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+MISSED dn-tom_wendy_yorba-linda-CA.jpg          expected=["Wendy"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+PERFECT dn-tom_yorba-linda-CA.jpg                expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT flowers.jpg                              expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT fr-michael.jpg                           expected=["fr-michael"]  predicted=["fr-michael"]  TP=1 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED fr-michael_costa-mesa-CA.jpg             expected=["fr-michael"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+PERFECT hail.jpg                                 expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT haruko.jpg                               expected=["haruko"]  predicted=["haruko"]  TP=1 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT holly_michael.jpg                        expected=["Holly", "Michael"]  predicted=["Holly", "Michael"]  TP=2 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED Jeff_Julia_Sophia.JPG                    expected=["Jeff"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+MISSED kelly_sophie.jpg                         expected=["Kelly", "Sophie"]  predicted=["Kelly"]  TP=1 FP=0 FN=1  score=50.0% raw=50.0%
+PASS3  kiana_mom_brandon_holly.jpg              expected=["Kiana", "Mom", "Brandon", "Holly"]  predicted=["Brandon", "Holly", "Mom"]  TP=3 FP=0 FN=1  score=100.0% raw=100.0%
+PASS3  kiana_mom_brandon_holly_2.jpg            expected=["Kiana", "Mom", "Brandon", "Holly"]  predicted=["Kiana", "Mom", "Holly"]  TP=3 FP=0 FN=1  score=100.0% raw=100.0%
+PERFECT kids dressed up.jpg                      expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT kids_dressed_up_2.jpg                    expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT lynn_michael_mom.jpg                     expected=["Lynn", "Michael", "Mom"]  predicted=["Michael", "Mom", "Lynn"]  TP=3 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED lynn_sophie_kiana.jpg                    expected=["Lynn", "Sophie", "Kiana"]  predicted=["Kiana", "Lynn"]  TP=2 FP=0 FN=1  score=66.7% raw=66.7%
+PERFECT man_woman_band.jpg                       expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED michael_angel.jpg                        expected=["Michael", "Angel"]  predicted=["Michael"]  TP=1 FP=0 FN=1  score=50.0% raw=50.0%
+PERFECT mom_kiana.jpg                            expected=["Mom", "Kiana"]  predicted=["Kiana", "Mom"]  TP=2 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT Raiders_sm.JPG                           expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT restaurant_hyderabad-india.jpg           expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT restaurant_hyderabad-india_2.jpg         expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT restaurant_hyderabad-india_3.jpg         expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT restuarant_Irvine-CA.jpg                 expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT restuarant_Irvine-CA_2.jpg               expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED sadie_chewing.jpg                        expected=["Sadie"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+MISSED sadie_drinks-water.jpg                   expected=["Sadie"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+PERFECT scot.jpg                                 expected=["Scot"]  predicted=["Scot"]  TP=1 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT scot_3.jpg                               expected=["Scot"]  predicted=["Scot"]  TP=1 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED scot_dad.jpg                             expected=["Scot", "Dad"]  predicted=["Dad"]  TP=1 FP=0 FN=1  score=50.0% raw=50.0%
+MISSED scot_hyderabad-india.jpg                 expected=["Scot"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+MISSED scot_hyderabad-india_2.jpg               expected=["Scot"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+MISSED scot_hyderabad-india_3.jpg               expected=["Scot"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+PERFECT scot_hyderabad-india_4.jpg               expected=["Scot"]  predicted=["Scot"]  TP=1 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT scot_lake-forest-CA.jpg                  expected=["Scot"]  predicted=["Scot"]  TP=1 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT scot_michael_uncle-richard.jpg           expected=["Scot", "Michael", "Uncle Richard"]  predicted=["Scot", "Uncle Richard", "Michael"]  TP=3 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT scot_mom_baby.JPG                        expected=["Scot", "Mom"]  predicted=["Scot", "Mom"]  TP=2 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT scot_posing.jpg                          expected=["Scot"]  predicted=["Scot"]  TP=1 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED scot_sophie.jpg                          expected=["Scot", "Sophie"]  predicted=["Sophie"]  TP=1 FP=0 FN=1  score=50.0% raw=50.0%
+PERFECT scot_su.jpg                              expected=["Scot", "Su"]  predicted=["Scot", "Su"]  TP=2 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT Scot_yumi_EngDin2.JPG                    expected=["Scot", "Yumi"]  predicted=["Yumi", "Scot"]  TP=2 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT scot_yumi_weeding.jpg                    expected=["Scot", "Yumi"]  predicted=["Scot", "Yumi"]  TP=2 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT sean_erica.jpg                           expected=["sean", "erica"]  predicted=["erica", "sean"]  TP=2 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT shannon_meghan.jpg                       expected=["meghan"]  predicted=["meghan"]  TP=1 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED sophie_3.jpg                             expected=["Sophie"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+FALSE+ sophie_baby.jpg                          expected=["Sophie"]  predicted=["Sophie", "Scot"]  TP=1 FP=1 FN=0  score=0.0% raw=0.0%
+PERFECT sophie_baby_2.jpg                        expected=["Sophie"]  predicted=["Sophie"]  TP=1 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED sophie_girls.jpg                         expected=["Sophie"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+PERFECT sophie_girls_2.jpg                       expected=["Sophie"]  predicted=["Sophie"]  TP=1 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT sophie_kiana.jpg                         expected=["Sophie", "Kiana"]  predicted=["Sophie", "Kiana"]  TP=2 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED sophie_kids.jpg                          expected=["Sophie"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+MISSED sophie_kids_sitting.jpg                  expected=["Sophie"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+MISSED sophie_scot.jpg                          expected=["Sophie", "Scot"]  predicted=["Sophie"]  TP=1 FP=0 FN=1  score=50.0% raw=50.0%
+MISSED sophie_wendy.jpg                         expected=["Sophie", "Wendy"]  predicted=["Wendy"]  TP=1 FP=0 FN=1  score=50.0% raw=50.0%
+MISSED sophie_young.jpg                         expected=["Sophie"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+MISSED sophie_young2.jpg                        expected=["Sophie"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+MISSED steve_holly_baby.jpg                     expected=["Holly"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+PERFECT su_kelly.jpg                             expected=["Su", "Kelly"]  predicted=["Su", "Kelly"]  TP=2 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT two-hands.jpg                            expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT wine.jpg                                 expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT woman_baking.jpg                         expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT woman_child.jpg                          expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+PERFECT woman_child_2.jpg                        expected=[]  predicted=[]  TP=0 FP=0 FN=0  score=100.0% raw=100.0%
+MIXED  woman_sophie.jpg                         expected=["Sophie"]  predicted=["Scot"]  TP=0 FP=1 FN=1  score=0.0% raw=-100.0%
+PERFECT yumi_angel.jpg                           expected=["Yumi", "Angel"]  predicted=["Yumi", "Angel"]  TP=2 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED yumi_church_group_Costa-Mesa-CA.jpg      expected=["Yumi"]  predicted=[]  TP=0 FP=0 FN=1  score=0.0% raw=0.0%
+PERFECT yumi_church_group_Costa-Mesa-CA_2.jpg    expected=["Yumi"]  predicted=["Yumi"]  TP=1 FP=0 FN=0  score=100.0% raw=100.0%
+MISSED yumi_haruko_sophie_ben.jpg               expected=["Yumi", "haruko", "Sophie"]  predicted=["Yumi", "haruko"]  TP=2 FP=0 FN=1  score=66.7% raw=66.7%
+MISSED yumi_sadie.jpg                           expected=["Yumi", "Sadie"]  predicted=[]  TP=0 FP=0 FN=2  score=0.0% raw=0.0%
+MISSED yumi_sophie.jpg                          expected=["Yumi", "Sophie"]  predicted=[]  TP=0 FP=0 FN=2  score=0.0% raw=0.0%
+PERFECT yumi_sophie_carousel.jpg                 expected=["Yumi", "Sophie"]  predicted=["Sophie", "Yumi"]  TP=2 FP=0 FN=0  score=100.0% raw=100.0%

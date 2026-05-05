@@ -1,21 +1,22 @@
 import { useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
 import { usePhotoStore } from "../../stores/photoStore";
+import { useSettingsStore } from "../../stores/settingsStore";
 import { usePhotos } from "../../hooks/usePhotos";
+import { FolderPickerModal } from "./FolderPickerModal";
 
 export function DropZone() {
   const [isDragOver, setIsDragOver] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const { photos, isLoading } = usePhotoStore();
+  const { lastFolder, setLastFolder } = useSettingsStore();
   const { loadPhotosFromFolder } = usePhotos();
 
-  const handleOpenFolder = async () => {
-    const selected = await open({
-      directory: true,
-      multiple: false,
-      title: "Select Photo Folder",
-    });
+  const handleOpenFolder = () => setPickerOpen(true);
 
+  const handlePickerSelect = async (selected: string) => {
+    setPickerOpen(false);
     if (selected) {
+      setLastFolder(selected);
       await loadPhotosFromFolder(selected);
     }
   };
@@ -68,6 +69,13 @@ export function DropZone() {
           Open Folder
         </button>
       </div>
+      {pickerOpen && (
+        <FolderPickerModal
+          initialPath={lastFolder || ""}
+          onCancel={() => setPickerOpen(false)}
+          onSelect={handlePickerSelect}
+        />
+      )}
     </div>
   );
 }

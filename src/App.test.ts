@@ -18,3 +18,29 @@ describe("App layout structure", () => {
     expect(source).toContain("flex flex-col h-screen");
   });
 });
+
+describe("No Paddle references remain", () => {
+  const { readdirSync, readFileSync: readFile } = require("fs");
+  const { join: joinPath } = require("path");
+
+  function getSourceFiles(dir: string): string[] {
+    const files: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = joinPath(dir, entry.name);
+      if (entry.isDirectory() && entry.name !== "node_modules" && entry.name !== ".git") {
+        files.push(...getSourceFiles(full));
+      } else if (/\.(ts|tsx)$/.test(entry.name) && !entry.name.includes(".test.")) {
+        files.push(full);
+      }
+    }
+    return files;
+  }
+
+  it("no source files import from lib/paddle", () => {
+    const srcFiles = getSourceFiles(joinPath(__dirname));
+    for (const file of srcFiles) {
+      const content = readFile(file, "utf-8");
+      expect(content, `Found paddle import in ${file}`).not.toMatch(/from\s+["'].*lib\/paddle["']/);
+    }
+  });
+});

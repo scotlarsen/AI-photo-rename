@@ -13,6 +13,7 @@ pub struct RenameEntry {
 pub enum RenameStatus {
     Pending,
     Completed,
+    Skipped,
     Failed(String),
     Undone,
 }

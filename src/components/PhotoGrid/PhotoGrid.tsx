@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { usePhotoStore } from "../../stores/photoStore";
 import { PhotoCard } from "./PhotoCard";
@@ -5,6 +6,18 @@ import { PhotoCard } from "./PhotoCard";
 export function PhotoGrid() {
   const { photos, selectedPhotos, isLoading, loadingProgress, enrichmentStatus } =
     usePhotoStore();
+  const [detectAndOrganize, setDetectAndOrganize] = useState(false);
+
+  const handlePreviewAndRename = () => {
+    const { setPendingOrganizeThenRename, setCurrentView } = usePhotoStore.getState();
+    if (detectAndOrganize) {
+      setPendingOrganizeThenRename(true);
+      setCurrentView("clusters");
+    } else {
+      setPendingOrganizeThenRename(false);
+      setCurrentView("preview");
+    }
+  };
 
   if (isLoading) {
     return (
@@ -38,8 +51,6 @@ export function PhotoGrid() {
   for (let i = 0; i < photos.length; i += itemsPerRow) {
     rows.push(photos.slice(i, i + itemsPerRow));
   }
-
-  const renameCount = selectedPhotos.size > 0 ? selectedPhotos.size : photos.length;
 
   return (
     <div className="flex-1 px-6 py-4">
@@ -77,14 +88,30 @@ export function PhotoGrid() {
               Deselect
             </button>
           )}
+          <label
+            className={`flex items-center gap-2 text-sm select-none ${
+              selectedPhotos.size === 0
+                ? "text-gray-400 dark:text-gray-500 cursor-not-allowed"
+                : "text-gray-700 dark:text-gray-200 cursor-pointer"
+            }`}
+            title="Run face detection + clustering before preview. Photos that already have scans use the cache."
+          >
+            <input
+              type="checkbox"
+              checked={detectAndOrganize}
+              disabled={selectedPhotos.size === 0}
+              onChange={(e) => setDetectAndOrganize(e.target.checked)}
+              className="w-4 h-4 rounded border-gray-300 text-blue-600"
+            />
+            Detect &amp; organize faces first
+          </label>
           <button
-            onClick={() =>
-              usePhotoStore.getState().setCurrentView("preview")
-            }
+            onClick={handlePreviewAndRename}
             disabled={selectedPhotos.size === 0}
             className="px-4 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
-            Preview & Rename{selectedPhotos.size > 0 ? ` (${selectedPhotos.size})` : ""}
+            {detectAndOrganize ? "Organize Faces" : "Preview & Rename"}
+            {selectedPhotos.size > 0 ? ` (${selectedPhotos.size})` : ""}
           </button>
           <button
             onClick={() => usePhotoStore.getState().clearPhotos()}

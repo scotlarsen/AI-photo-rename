@@ -1,20 +1,21 @@
-import { open } from "@tauri-apps/plugin-dialog";
+import { useState } from "react";
 import { usePhotoStore } from "../../stores/photoStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { usePhotos } from "../../hooks/usePhotos";
+import { FolderPickerModal } from "./FolderPickerModal";
 
 export function Header() {
   const { photos, currentView, setCurrentView } = usePhotoStore();
-  const { darkMode, setDarkMode } = useSettingsStore();
+  const { darkMode, setDarkMode, lastFolder, setLastFolder } = useSettingsStore();
   const { loadPhotosFromFolder } = usePhotos();
+  const [pickerOpen, setPickerOpen] = useState(false);
 
-  const handleChangeFolder = async () => {
-    const selected = await open({
-      directory: true,
-      multiple: false,
-      title: "Select Photo Folder",
-    });
+  const handleChangeFolder = () => setPickerOpen(true);
+
+  const handlePickerSelect = async (selected: string) => {
+    setPickerOpen(false);
     if (selected) {
+      setLastFolder(selected);
       await loadPhotosFromFolder(selected);
     }
   };
@@ -47,6 +48,16 @@ export function Header() {
           disabled={photos.length === 0}
         >
           Rename Preview
+        </button>
+        <button
+          onClick={() => setCurrentView("clusters")}
+          className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
+            currentView === "clusters"
+              ? "bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm"
+              : "text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
+          }`}
+        >
+          Organize Faces
         </button>
         <button
           onClick={() => setCurrentView("settings")}
@@ -82,6 +93,13 @@ export function Header() {
           </>
         )}
       </div>
+      {pickerOpen && (
+        <FolderPickerModal
+          initialPath={lastFolder || ""}
+          onCancel={() => setPickerOpen(false)}
+          onSelect={handlePickerSelect}
+        />
+      )}
     </header>
   );
 }

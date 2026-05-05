@@ -18,8 +18,8 @@ static DB_CONNECTION: Mutex<Option<Connection>> = Mutex::new(None);
 fn get_connection(db_path: &str) -> Result<(), String> {
     let mut conn = DB_CONNECTION.lock().map_err(|e| e.to_string())?;
     if conn.is_none() {
-        let c = Connection::open(db_path)
-            .map_err(|e| format!("Failed to open GeoNames DB: {}", e))?;
+        let c =
+            Connection::open(db_path).map_err(|e| format!("Failed to open GeoNames DB: {}", e))?;
         *conn = Some(c);
     }
     Ok(())
@@ -44,10 +44,10 @@ pub async fn reverse_geocode(
 
         // In dev mode: exe at src-tauri/target/debug/, resources at src-tauri/resources/
         let candidates = vec![
-            exe_dir.join("resources/geonames.db"),           // production (bundled)
-            exe_dir.join("../../resources/geonames.db"),     // dev: target/debug -> src-tauri/resources
-            exe_dir.join("../resources/geonames.db"),        // dev alt
-            exe_dir.join("../../../resources/geonames.db"),  // dev alt
+            exe_dir.join("resources/geonames.db"), // production (bundled)
+            exe_dir.join("../../resources/geonames.db"), // dev: target/debug -> src-tauri/resources
+            exe_dir.join("../resources/geonames.db"), // dev alt
+            exe_dir.join("../../../resources/geonames.db"), // dev alt
         ];
 
         candidates
@@ -62,9 +62,7 @@ pub async fn reverse_geocode(
     get_connection(&resolved_path)?;
 
     let conn = DB_CONNECTION.lock().map_err(|e| e.to_string())?;
-    let conn = conn
-        .as_ref()
-        .ok_or("Database not initialized")?;
+    let conn = conn.as_ref().ok_or("Database not initialized")?;
 
     // Query using R-tree spatial index for nearest city
     // Search within a ~50km bounding box first, then find closest

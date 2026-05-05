@@ -6,6 +6,7 @@ import { Header } from "./components/Layout/Header";
 import { DropZone } from "./components/Layout/DropZone";
 import { PhotoGrid } from "./components/PhotoGrid/PhotoGrid";
 import { RenamePreview } from "./components/RenamePreview/RenamePreview";
+import { ClusterReviewPanel } from "./components/ClusterReview/ClusterReviewPanel";
 import { Settings } from "./components/Settings/Settings";
 import { LoginForm } from "./components/Auth/LoginForm";
 import { SignupForm } from "./components/Auth/SignupForm";
@@ -26,27 +27,53 @@ function App() {
     document.documentElement.classList.toggle("dark", darkMode);
   }, [darkMode]);
 
+  // Load profile data for a given user
+  async function loadUserProfile(userId: string) {
+    try {
+      const profile = await getProfile(userId);
+      setAiConsentGiven(profile.ai_consent_given);
+      const balance = await getRenameBalance(userId);
+      setRenameBalance(balance);
+    } catch (err) {
+      console.warn("[Auth] Failed to load profile/balance:", err);
+    }
+  }
+
   // Restore session on app startup
   useEffect(() => {
+    // Check for existing session immediately
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        setUser(session.user);
+        loadUserProfile(session.user.id);
+      }
+      setLoading(false);
+    });
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event: AuthChangeEvent, session: Session | null) => {
+        if (event === "SIGNED_OUT") {
+          useAuthStore.getState().logout();
+          return;
+        }
         if (session?.user) {
           setUser(session.user);
-          try {
-            const profile = await getProfile(session.user.id);
-            setAiConsentGiven(profile.ai_consent_given);
-            const balance = await getRenameBalance(session.user.id);
-            setRenameBalance(balance);
-          } catch (err) {
-            console.warn("Failed to load profile:", err);
-          }
-        } else if (event === "SIGNED_OUT") {
-          useAuthStore.getState().logout();
+          setAuthMode(null);
+          loadUserProfile(session.user.id);
         }
-        setLoading(false);
       }
     );
     return () => subscription.unsubscribe();
+  }, []);
+
+  // Listen for auth modal open requests from other components
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const mode = (e as CustomEvent).detail as "login" | "signup";
+      setAuthMode(mode);
+    };
+    window.addEventListener("open-auth", handler);
+    return () => window.removeEventListener("open-auth", handler);
   }, []);
 
   return (
@@ -58,9 +85,9 @@ function App() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl p-8 max-w-md w-full mx-4">
             {authMode === "login" ? (
-              <LoginForm onSwitchToSignup={() => setAuthMode("signup")} />
+              <LoginForm onSwitchToSignup={() => setAuthMode("signup")} onSuccess={() => setAuthMode(null)} />
             ) : (
-              <SignupForm onSwitchToLogin={() => setAuthMode("login")} />
+              <SignupForm onSwitchToLogin={() => setAuthMode("login")} onSuccess={() => setAuthMode(null)} />
             )}
             <button
               onClick={() => setAuthMode(null)}
@@ -82,6 +109,8 @@ function App() {
         )}
 
         {currentView === "preview" && <RenamePreview />}
+
+        {currentView === "clusters" && <ClusterReviewPanel />}
 
         {currentView === "settings" && <Settings />}
       </div>

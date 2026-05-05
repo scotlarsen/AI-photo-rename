@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuthStore } from "../../stores/authStore";
-import { openCheckout } from "../../lib/paddle";
+import { openCheckout } from "../../lib/checkout";
 
 interface PaymentOverlayProps {
   onClose: () => void;
@@ -26,7 +26,10 @@ export function PaymentOverlay({ onClose, photosToRename }: PaymentOverlayProps)
     setError(null);
 
     try {
-      await openCheckout(user.id, user.email);
+      await openCheckout(user.id, user.email, () => {
+        // Checkout completed — close overlay so balance refreshes
+        onClose();
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Payment failed");
     } finally {
@@ -84,12 +87,12 @@ export function PaymentOverlay({ onClose, photosToRename }: PaymentOverlayProps)
               disabled={loading}
               className="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 disabled:opacity-50"
             >
-              {loading ? "Processing..." : `Purchase for $${cost.toFixed(2)}`}
+              {loading ? "Opening checkout..." : `Purchase for $${cost.toFixed(2)}`}
             </button>
           </div>
 
           <p className="text-xs text-gray-400 text-center mt-3">
-            Secure payment via Paddle. Up to 2 refunds if not satisfied.
+            Secure payment via Stripe. Opens in your browser. Up to 2 refunds if not satisfied.
           </p>
         </div>
       </div>

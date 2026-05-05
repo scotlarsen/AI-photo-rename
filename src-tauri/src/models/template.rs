@@ -115,9 +115,15 @@ impl Template {
                 "description" => {
                     // Only strip person words when {people} is in the template AND people were detected
                     let has_people_token = self.pattern.contains("{people}");
-                    let has_people = has_people_token && photo.detected_people.as_ref()
-                        .map(|p| !p.is_empty()).unwrap_or(false);
-                    photo.ai_description.clone()
+                    let has_people = has_people_token
+                        && photo
+                            .detected_people
+                            .as_ref()
+                            .map(|p| !p.is_empty())
+                            .unwrap_or(false);
+                    photo
+                        .ai_description
+                        .clone()
                         .map(|d| {
                             let desc = if has_people {
                                 strip_person_words(&d)
@@ -133,7 +139,8 @@ impl Template {
                     .as_ref()
                     .filter(|p| !p.is_empty())
                     .map(|people| {
-                        people.iter()
+                        people
+                            .iter()
                             .take(3)
                             .map(|name| sanitize_filename(name))
                             .collect::<Vec<_>>()
@@ -182,10 +189,30 @@ pub fn sanitize_filename(input: &str) -> String {
 /// Words describing people by gender/age/role that should be stripped from
 /// AI descriptions when face recognition has already identified the people.
 const PERSON_WORDS: &[&str] = &[
-    "woman", "women", "man", "men", "girl", "girls", "boy", "boys",
-    "child", "children", "person", "people", "baby", "infant", "toddler",
-    "teen", "teenager", "lady", "gentleman", "female", "male",
-    "young", "old", "elderly",
+    "woman",
+    "women",
+    "man",
+    "men",
+    "girl",
+    "girls",
+    "boy",
+    "boys",
+    "child",
+    "children",
+    "person",
+    "people",
+    "baby",
+    "infant",
+    "toddler",
+    "teen",
+    "teenager",
+    "lady",
+    "gentleman",
+    "female",
+    "male",
+    "young",
+    "old",
+    "elderly",
 ];
 
 /// Remove generic person-descriptor words from a description when face
@@ -298,6 +325,7 @@ mod tests {
             width: Some(6720),
             height: Some(4480),
             thumbnail_path: None,
+            photo_hash: None,
         }
     }
 
@@ -306,7 +334,10 @@ mod tests {
         let t = Template::parse("{date}_{location}_{description}.{ext}");
         let photo = make_photo();
         let result = t.render(&photo, 1);
-        assert_eq!(result, "2024-03-15_paris-france_sunset-over-eiffel-tower.jpg");
+        assert_eq!(
+            result,
+            "2024-03-15_paris-france_sunset-over-eiffel-tower.jpg"
+        );
     }
 
     #[test]
@@ -390,6 +421,7 @@ mod tests {
             width: None,
             height: None,
             thumbnail_path: None,
+            photo_hash: None,
         };
         let result = t.render(&photo, 1);
         assert_eq!(result, "unknown-date_unknown-time__unnamed.png");
@@ -441,8 +473,10 @@ mod tests {
         let t = Template::parse("{people}.{ext}");
         let mut photo = make_photo();
         photo.detected_people = Some(vec![
-            "Alice".to_string(), "Bob".to_string(),
-            "Charlie".to_string(), "Diana".to_string(),
+            "Alice".to_string(),
+            "Bob".to_string(),
+            "Charlie".to_string(),
+            "Diana".to_string(),
         ]);
         let result = t.render(&photo, 1);
         assert_eq!(result, "alice_bob_charlie.jpg");
@@ -505,7 +539,11 @@ mod tests {
         let result = t.render(&photo, 1);
         let illegal: &[char] = &['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
         for ch in illegal {
-            assert!(!result.contains(*ch), "Output contains illegal char: {}", ch);
+            assert!(
+                !result.contains(*ch),
+                "Output contains illegal char: {}",
+                ch
+            );
         }
     }
 }

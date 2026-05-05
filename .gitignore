@@ -26,6 +26,10 @@ dist-ssr
 # Rust build
 src-tauri/target/
 
+# Ad-hoc Cargo check output dirs (codex / scratch builds)
+target-codex-check*/
+src-tauri/target-codex-check*/
+
 # Environment
 .env
 .env.local

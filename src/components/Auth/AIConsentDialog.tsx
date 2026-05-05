@@ -5,7 +5,7 @@ interface AIConsentDialogProps {
   onDecline: () => void;
 }
 
-const AI_CONSENT_VERSION = "1.0";
+const AI_CONSENT_VERSION = "1.1";
 
 export function AIConsentDialog({ onConsent, onDecline }: AIConsentDialogProps) {
   const [checked, setChecked] = useState(false);
@@ -45,6 +45,12 @@ export function AIConsentDialog({ onConsent, onDecline }: AIConsentDialogProps) 
               <li>
                 Photos are processed to generate text descriptions only and are
                 not permanently stored by the AI service
+              </li>
+              <li>
+                <strong>Your photos are not used by Google to train or improve
+                their AI models.</strong> We use Google's paid API, which
+                excludes your data from model training per Google's API Terms
+                of Service
               </li>
               <li>
                 AI-generated descriptions are used solely for creating

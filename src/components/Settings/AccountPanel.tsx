@@ -5,12 +5,12 @@ export function AccountPanel() {
   const { user, isAuthenticated, logout } = useAuthStore();
 
   const handleSignOut = async () => {
+    // Clear local state first to prevent onAuthStateChange from re-authenticating
+    logout();
     try {
       await signOut();
-      logout();
     } catch {
-      // Still clear local state even if remote signout fails
-      logout();
+      // Local state already cleared
     }
   };
 
@@ -41,9 +41,23 @@ export function AccountPanel() {
           <p className="text-sm text-gray-500 mb-3">
             Sign in to track your usage and purchase rename credits
           </p>
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-400 mb-4">
             You can use the app without an account for up to 100 free renames
           </p>
+          <div className="flex gap-3 justify-center">
+            <button
+              onClick={() => window.dispatchEvent(new CustomEvent("open-auth", { detail: "login" }))}
+              className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+            >
+              Sign In
+            </button>
+            <button
+              onClick={() => window.dispatchEvent(new CustomEvent("open-auth", { detail: "signup" }))}
+              className="px-4 py-2 text-sm font-medium text-blue-600 border border-blue-300 rounded-md hover:bg-blue-50 transition-colors"
+            >
+              Create Account
+            </button>
+          </div>
         </div>
       )}
     </section>

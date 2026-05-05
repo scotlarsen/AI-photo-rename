@@ -43,10 +43,7 @@ pub fn apply_orientation(img: DynamicImage, orientation: u32) -> DynamicImage {
 /// Generate a thumbnail for a photo and return it as a base64 data URL.
 /// Thumbnails are cached on disk keyed by file path hash.
 #[tauri::command]
-pub async fn generate_thumbnail(
-    file_path: String,
-    cache_dir: String,
-) -> Result<String, String> {
+pub async fn generate_thumbnail(file_path: String, cache_dir: String) -> Result<String, String> {
     let source = Path::new(&file_path);
     if !source.exists() {
         return Err(format!("File does not exist: {}", file_path));
@@ -54,8 +51,7 @@ pub async fn generate_thumbnail(
 
     // Create cache directory if it doesn't exist
     let cache = Path::new(&cache_dir);
-    std::fs::create_dir_all(cache)
-        .map_err(|e| format!("Failed to create cache dir: {}", e))?;
+    std::fs::create_dir_all(cache).map_err(|e| format!("Failed to create cache dir: {}", e))?;
 
     // Generate a hash-based filename for the thumbnail
     let thumb_name = generate_thumb_name(&file_path);
@@ -86,8 +82,7 @@ pub async fn generate_thumbnail(
 
 /// Read a file and return it as a base64 data URL
 fn read_as_data_url(path: &Path) -> Result<String, String> {
-    let data = std::fs::read(path)
-        .map_err(|e| format!("Failed to read thumbnail: {}", e))?;
+    let data = std::fs::read(path).map_err(|e| format!("Failed to read thumbnail: {}", e))?;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
     Ok(format!("data:image/jpeg;base64,{}", b64))
 }
@@ -105,12 +100,9 @@ pub async fn generate_thumbnails_batch(
     results
 }
 
-fn generate_standard_thumbnail_file(
-    file_path: &str,
-    thumb_path: &PathBuf,
-) -> Result<(), String> {
-    let img = image::open(file_path)
-        .map_err(|e| format!("Failed to open image {}: {}", file_path, e))?;
+fn generate_standard_thumbnail_file(file_path: &str, thumb_path: &PathBuf) -> Result<(), String> {
+    let img =
+        image::open(file_path).map_err(|e| format!("Failed to open image {}: {}", file_path, e))?;
 
     // Apply EXIF orientation correction
     let orientation = read_exif_orientation(file_path);
@@ -134,10 +126,7 @@ fn generate_standard_thumbnail_file(
     Ok(())
 }
 
-async fn generate_raw_thumbnail(
-    file_path: &str,
-    thumb_path: &PathBuf,
-) -> Result<(), String> {
+async fn generate_raw_thumbnail(file_path: &str, thumb_path: &PathBuf) -> Result<(), String> {
     // Use exiftool to extract the embedded preview image from RAW files
     let output = std::process::Command::new("exiftool")
         .args(["-b", "-PreviewImage", file_path])
@@ -149,10 +138,7 @@ async fn generate_raw_thumbnail(
         std::fs::write(&temp_preview, &output.stdout)
             .map_err(|e| format!("Failed to write preview: {}", e))?;
 
-        let result = generate_standard_thumbnail_file(
-            &temp_preview.to_string_lossy(),
-            thumb_path,
-        );
+        let result = generate_standard_thumbnail_file(&temp_preview.to_string_lossy(), thumb_path);
 
         let _ = std::fs::remove_file(&temp_preview);
         return result;
@@ -169,10 +155,7 @@ async fn generate_raw_thumbnail(
         std::fs::write(&temp_preview, &output.stdout)
             .map_err(|e| format!("Failed to write JpgFromRaw: {}", e))?;
 
-        let result = generate_standard_thumbnail_file(
-            &temp_preview.to_string_lossy(),
-            thumb_path,
-        );
+        let result = generate_standard_thumbnail_file(&temp_preview.to_string_lossy(), thumb_path);
 
         let _ = std::fs::remove_file(&temp_preview);
         return result;
@@ -195,8 +178,24 @@ fn generate_thumb_name(file_path: &str) -> String {
 fn is_raw_format(ext: &str) -> bool {
     matches!(
         ext,
-        "cr2" | "cr3" | "nef" | "nrw" | "arw" | "srf" | "sr2" | "dng"
-            | "orf" | "rw2" | "pef" | "raf" | "3fr" | "mos"
-            | "mrw" | "x3f" | "erf" | "kdc" | "dcr"
+        "cr2"
+            | "cr3"
+            | "nef"
+            | "nrw"
+            | "arw"
+            | "srf"
+            | "sr2"
+            | "dng"
+            | "orf"
+            | "rw2"
+            | "pef"
+            | "raf"
+            | "3fr"
+            | "mos"
+            | "mrw"
+            | "x3f"
+            | "erf"
+            | "kdc"
+            | "dcr"
     )
 }

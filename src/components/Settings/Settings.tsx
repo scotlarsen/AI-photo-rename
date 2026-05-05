@@ -1,7 +1,6 @@
 import { useSettingsStore } from "../../stores/settingsStore";
 import { AccountPanel } from "./AccountPanel";
 import { UsagePanel } from "./UsagePanel";
-import { FaceLibraryPanel } from "../FaceLibrary/FaceLibraryPanel";
 
 export function Settings() {
   const {
@@ -16,7 +15,7 @@ export function Settings() {
   } = useSettingsStore();
 
   return (
-    <div className="max-w-2xl mx-auto p-6 space-y-6 overflow-y-auto h-full">
+    <div className="w-full max-w-[1600px] mx-auto p-6 space-y-6 overflow-y-auto h-full">
       <h2 className="text-xl font-bold text-gray-900">Settings</h2>
 
       {/* Account */}
@@ -24,9 +23,6 @@ export function Settings() {
 
       {/* Usage */}
       <UsagePanel />
-
-      {/* Face Recognition */}
-      <FaceLibraryPanel />
 
       {/* Rename Behavior */}
       <section className="bg-white rounded-lg border border-gray-200 p-5">
@@ -97,17 +93,24 @@ export function Settings() {
             Thumbnail size
           </p>
           <div className="flex gap-2">
-            {(["small", "medium", "large"] as const).map((size) => (
+            {(
+              [
+                { id: "small", label: "Small" },
+                { id: "medium", label: "Medium" },
+                { id: "large", label: "Large" },
+                { id: "xlarge", label: "Extra Large" },
+              ] as const
+            ).map(({ id, label }) => (
               <button
-                key={size}
-                onClick={() => setThumbnailSize(size)}
+                key={id}
+                onClick={() => setThumbnailSize(id)}
                 className={`px-4 py-1.5 text-sm rounded-md border transition-colors ${
-                  thumbnailSize === size
+                  thumbnailSize === id
                     ? "bg-blue-50 border-blue-300 text-blue-700"
                     : "border-gray-300 text-gray-600 hover:bg-gray-50"
                 }`}
               >
-                {size.charAt(0).toUpperCase() + size.slice(1)}
+                {label}
               </button>
             ))}
           </div>

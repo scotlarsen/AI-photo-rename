@@ -1,0 +1,163 @@
+=== DIAGNOSTIC: per-expected-name cosine to labeled centroid ===
+
+Brandon watching Benji.JPG                         name=Brandon         NO_DETECTIONS (scan failed or no face found)
+Jeff_Julia_Sophia.JPG                              name=Jeff            best_cos=1.000 det=fd7e01e9 MATCH@055
+Jeff_Julia_Sophia.JPG                              name=Julia           best_cos=1.000 det=3d5f807e MATCH@055
+Scot_Yumi_Brian.jpg                                name=Scot            NO_DETECTIONS (scan failed or no face found)
+Scot_Yumi_Brian.jpg                                name=Yumi            NO_DETECTIONS (scan failed or no face found)
+Scot_yumi_EngDin2.JPG                              name=Scot            best_cos=1.000 det=169262e8 MATCH@055
+Scot_yumi_EngDin2.JPG                              name=Yumi            best_cos=1.000 det=86ce6a23 MATCH@055
+Yumi_Kevin_Gary-M_Jen.jpg                          name=Gary M          NO_DETECTIONS (scan failed or no face found)
+Yumi_Kevin_Gary-M_Jen.jpg                          name=Yumi            NO_DETECTIONS (scan failed or no face found)
+angel_kelly_sophie.jpg                             name=Angel           best_cos=1.000 det=eb6e4464 MATCH@055
+angel_kelly_sophie.jpg                             name=Kelly           best_cos=1.000 det=d449839a MATCH@055
+angel_kelly_sophie.jpg                             name=Sophie          best_cos=0.459 det=e2b71456 WOULD@045
+ben_haruko.jpg                                     name=Ben             best_cos=0.059 det=b647707e TOO_FAR
+ben_haruko.jpg                                     name=Haruko          best_cos=1.000 det=ebbc5701 MATCH@055
+bobbi_holly.jpg                                    name=Bobbi           best_cos=0.593 det=d41adad9 MATCH@055
+bobbi_holly.jpg                                    name=Holly           best_cos=1.000 det=1b413cd6 MATCH@055
+brandon.jpg                                        name=Brandon         best_cos=0.464 det=e4111d2d WOULD@045
+brandon_dad_su.jpg                                 name=Brandon         best_cos=1.000 det=b651abc7 MATCH@055
+brandon_dad_su.jpg                                 name=Dad             best_cos=1.000 det=6cff1d9e MATCH@055
+brandon_dad_su.jpg                                 name=Su              best_cos=1.000 det=ded4eadc MATCH@055
+brandon_kiana_yumi_mom_paul_lynn_su_aud_haruko_sophie.jpg name=Aud             NO_DETECTIONS (scan failed or no face found)
+brandon_kiana_yumi_mom_paul_lynn_su_aud_haruko_sophie.jpg name=Brandon         NO_DETECTIONS (scan failed or no face found)
+brandon_kiana_yumi_mom_paul_lynn_su_aud_haruko_sophie.jpg name=Haruko          NO_DETECTIONS (scan failed or no face found)
+brandon_kiana_yumi_mom_paul_lynn_su_aud_haruko_sophie.jpg name=Kiana           NO_DETECTIONS (scan failed or no face found)
+brandon_kiana_yumi_mom_paul_lynn_su_aud_haruko_sophie.jpg name=Lynn            NO_DETECTIONS (scan failed or no face found)
+brandon_kiana_yumi_mom_paul_lynn_su_aud_haruko_sophie.jpg name=Mom             NO_DETECTIONS (scan failed or no face found)
+brandon_kiana_yumi_mom_paul_lynn_su_aud_haruko_sophie.jpg name=Paul            NO_DETECTIONS (scan failed or no face found)
+brandon_kiana_yumi_mom_paul_lynn_su_aud_haruko_sophie.jpg name=Sophie          NO_DETECTIONS (scan failed or no face found)
+brandon_kiana_yumi_mom_paul_lynn_su_aud_haruko_sophie.jpg name=Su              NO_DETECTIONS (scan failed or no face found)
+brandon_kiana_yumi_mom_paul_lynn_su_aud_haruko_sophie.jpg name=Yumi            NO_DETECTIONS (scan failed or no face found)
+dad.jpg                                            name=Dad             best_cos=1.000 det=3b2de398 MATCH@055
+dn-tom_wendy_man.jpg                               name=Dn Tom          NO_DETECTIONS (scan failed or no face found)
+dn-tom_wendy_man.jpg                               name=Wendy           NO_DETECTIONS (scan failed or no face found)
+dn-tom_wendy_yorba-linda-CA.jpg                    name=Dn Tom          NO_DETECTIONS (scan failed or no face found)
+dn-tom_wendy_yorba-linda-CA.jpg                    name=Wendy           NO_DETECTIONS (scan failed or no face found)
+dn-tom_yorba-linda-CA.jpg                          name=Dn Tom          NO_DETECTIONS (scan failed or no face found)
+fr-michael.jpg                                     name=fr-michael      best_cos=1.000 det=245136ec MATCH@055
+fr-michael_costa-mesa-CA.jpg                       name=fr-michael      NO_DETECTIONS (scan failed or no face found)
+haruko.jpg                                         name=Haruko          best_cos=1.000 det=79264cf8 MATCH@055
+holly_michael.jpg                                  name=Holly           best_cos=1.000 det=ca2cca8d MATCH@055
+holly_michael.jpg                                  name=Michael         best_cos=1.000 det=64d50c84 MATCH@055
+kelly_sophie.jpg                                   name=Kelly           best_cos=1.000 det=eaaa41dd MATCH@055
+kelly_sophie.jpg                                   name=Sophie          best_cos=0.112 det=24fcd625 TOO_FAR
+kevin_Tim-B_Gary-M.jpg                             name=Gary M          NO_DETECTIONS (scan failed or no face found)
+kevin_Tim-B_Gary-M.jpg                             name=Tim B           NO_DETECTIONS (scan failed or no face found)
+kiana_mom_brandon_holly.jpg                        name=Brandon         best_cos=0.545 det=cc7ed5e0 WOULD@045
+kiana_mom_brandon_holly.jpg                        name=Holly           best_cos=1.000 det=069e2fed MATCH@055
+kiana_mom_brandon_holly.jpg                        name=Kiana           best_cos=0.218 det=cc7ed5e0 TOO_FAR
+kiana_mom_brandon_holly.jpg                        name=Mom             best_cos=1.000 det=cbfc173b MATCH@055
+kiana_mom_brandon_holly_2.jpg                      name=Brandon         best_cos=0.235 det=4e0c1b08 TOO_FAR
+kiana_mom_brandon_holly_2.jpg                      name=Holly           best_cos=1.000 det=55ac5736 MATCH@055
+kiana_mom_brandon_holly_2.jpg                      name=Kiana           best_cos=1.000 det=4e0c1b08 MATCH@055
+kiana_mom_brandon_holly_2.jpg                      name=Mom             best_cos=0.151 det=4e0c1b08 TOO_FAR
+lynn_michael_mom.jpg                               name=Lynn            best_cos=1.000 det=d205df88 MATCH@055
+lynn_michael_mom.jpg                               name=Michael         best_cos=1.000 det=d47d82cd MATCH@055
+lynn_michael_mom.jpg                               name=Mom             best_cos=0.050 det=d205df88 TOO_FAR
+lynn_sophie_kiana.jpg                              name=Kiana           best_cos=1.000 det=e2e38e21 MATCH@055
+lynn_sophie_kiana.jpg                              name=Lynn            best_cos=0.091 det=e2e38e21 TOO_FAR
+lynn_sophie_kiana.jpg                              name=Sophie          best_cos=0.523 det=11c67edb WOULD@045
+michael_angel.jpg                                  name=Angel           best_cos=-0.012 det=cef1148d TOO_FAR
+michael_angel.jpg                                  name=Michael         best_cos=1.000 det=cef1148d MATCH@055
+mom_kiana.jpg                                      name=Kiana           best_cos=1.000 det=f19cf893 MATCH@055
+mom_kiana.jpg                                      name=Mom             best_cos=0.044 det=f19cf893 TOO_FAR
+sadie_chewing.jpg                                  name=Sadie           NO_DETECTIONS (scan failed or no face found)
+sadie_drinks-water.jpg                             name=Sadie           NO_DETECTIONS (scan failed or no face found)
+scot.jpg                                           name=Scot            best_cos=1.000 det=bc9d3509 MATCH@055
+scot_3.jpg                                         name=Scot            best_cos=1.000 det=638cf08c MATCH@055
+scot_dad.jpg                                       name=Dad             best_cos=0.090 det=dc93c96f TOO_FAR
+scot_dad.jpg                                       name=Scot            best_cos=0.372 det=dc93c96f WOULD@035
+scot_hyderabad-india.jpg                           name=Scot            NO_DETECTIONS (scan failed or no face found)
+scot_hyderabad-india_2.jpg                         name=Scot            NO_DETECTIONS (scan failed or no face found)
+scot_hyderabad-india_3.jpg                         name=Scot            NO_DETECTIONS (scan failed or no face found)
+scot_hyderabad-india_4.jpg                         name=Scot            NO_DETECTIONS (scan failed or no face found)
+scot_lake-forest-CA.jpg                            name=Scot            NO_DETECTIONS (scan failed or no face found)
+scot_michael_uncle-richard.jpg                     name=Michael         best_cos=0.484 det=f04e8deb WOULD@045
+scot_michael_uncle-richard.jpg                     name=Scot            best_cos=0.225 det=e2fef892 TOO_FAR
+scot_michael_uncle-richard.jpg                     name=Uncle Richard   best_cos=1.000 det=7bad5171 MATCH@055
+scot_mom_baby.JPG                                  name=Mom             best_cos=0.119 det=430783dc TOO_FAR
+scot_mom_baby.JPG                                  name=Scot            best_cos=1.000 det=430783dc MATCH@055
+scot_posing.jpg                                    name=Scot            best_cos=1.000 det=017a652f MATCH@055
+scot_sophie.jpg                                    name=Scot            best_cos=0.106 det=c4df7f61 TOO_FAR
+scot_sophie.jpg                                    name=Sophie          best_cos=0.454 det=c4df7f61 WOULD@045
+scot_su.jpg                                        name=Scot            best_cos=1.000 det=a99339a4 MATCH@055
+scot_su.jpg                                        name=Su              best_cos=1.000 det=61dc7bf4 MATCH@055
+scot_yumi_weeding.jpg                              name=Scot            best_cos=1.000 det=ff44ff53 MATCH@055
+scot_yumi_weeding.jpg                              name=Yumi            best_cos=1.000 det=0d67a184 MATCH@055
+sean_erica.jpg                                     name=erica           best_cos=1.000 det=378d6038 MATCH@055
+sean_erica.jpg                                     name=sean            best_cos=1.000 det=05917d1c MATCH@055
+shannon_meghan.jpg                                 name=meghan          best_cos=1.000 det=d674e875 MATCH@055
+sophie_3.jpg                                       name=Sophie          NO_DETECTIONS (scan failed or no face found)
+sophie_baby.jpg                                    name=Sophie          best_cos=1.000 det=a7966e0f MATCH@055
+sophie_baby_2.jpg                                  name=Sophie          best_cos=1.000 det=b57ccc9a MATCH@055
+sophie_girls.jpg                                   name=Sophie          best_cos=0.451 det=3c96cc71 WOULD@045
+sophie_girls_2.jpg                                 name=Sophie          best_cos=0.477 det=02e750ce WOULD@045
+sophie_kiana.jpg                                   name=Kiana           best_cos=0.539 det=ba0e9d77 WOULD@045
+sophie_kiana.jpg                                   name=Sophie          best_cos=0.132 det=c09988c5 TOO_FAR
+sophie_kids.jpg                                    name=Sophie          best_cos=0.092 det=a6cb7dd7 TOO_FAR
+sophie_kids_sitting.jpg                            name=Sophie          best_cos=0.490 det=6c1851fb WOULD@045
+sophie_scot.jpg                                    name=Scot            best_cos=1.000 det=2d70f0c0 MATCH@055
+sophie_scot.jpg                                    name=Sophie          best_cos=0.149 det=2d70f0c0 TOO_FAR
+sophie_wendy.jpg                                   name=Sophie          best_cos=0.284 det=1c20242f TOO_FAR
+sophie_wendy.jpg                                   name=Wendy           best_cos=0.055 det=a5ce07de TOO_FAR
+sophie_young.jpg                                   name=Sophie          best_cos=0.457 det=c31696ca WOULD@045
+sophie_young2.jpg                                  name=Sophie          best_cos=0.457 det=67a03b76 WOULD@045
+steve_holly_baby.jpg                               name=Holly           best_cos=0.077 det=c75bedba TOO_FAR
+su_kelly.jpg                                       name=Kelly           best_cos=1.000 det=3adcff3a MATCH@055
+su_kelly.jpg                                       name=Su              best_cos=1.000 det=338de4b1 MATCH@055
+woman_sophie.jpg                                   name=Sophie          best_cos=0.180 det=d9d2287c TOO_FAR
+yumi_angel.jpg                                     name=Angel           best_cos=1.000 det=e6d98e12 MATCH@055
+yumi_angel.jpg                                     name=Yumi            best_cos=1.000 det=f84ac984 MATCH@055
+yumi_church_group_Costa-Mesa-CA.jpg                name=Yumi            NO_DETECTIONS (scan failed or no face found)
+yumi_church_group_Costa-Mesa-CA_2.jpg              name=Yumi            NO_DETECTIONS (scan failed or no face found)
+yumi_haruko_sophie_ben.jpg                         name=Ben             NO_DETECTIONS (scan failed or no face found)
+yumi_haruko_sophie_ben.jpg                         name=Haruko          NO_DETECTIONS (scan failed or no face found)
+yumi_haruko_sophie_ben.jpg                         name=Sophie          NO_DETECTIONS (scan failed or no face found)
+yumi_haruko_sophie_ben.jpg                         name=Yumi            NO_DETECTIONS (scan failed or no face found)
+yumi_sadie.jpg                                     name=Sadie           best_cos=0.021 det=8caf0e71 TOO_FAR
+yumi_sadie.jpg                                     name=Yumi            best_cos=0.437 det=8caf0e71 WOULD@035
+yumi_sophie.jpg                                    name=Sophie          best_cos=0.154 det=a700b0b0 TOO_FAR
+yumi_sophie.jpg                                    name=Yumi            best_cos=1.000 det=a700b0b0 MATCH@055
+yumi_sophie_carousel.jpg                           name=Sophie          best_cos=1.000 det=1bf6a0c6 MATCH@055
+yumi_sophie_carousel.jpg                           name=Yumi            best_cos=0.143 det=fc37fa0b TOO_FAR
+
+=== SUMMARY ===
+Expected face identifications:      122
+...of which had detections in DB:    85
+...of which would match @ 0.55:      48 (39.3%)
+...of which would match @ 0.45:      60 (49.2%)
+
+=== PER-NAME BREAKDOWN ===
+name                   expected  matched@0.55  avg_best_cos  min  max
+Angel                         3            2         0.663  -0.012  1.000
+Aud                           1            0         0.000  inf  -inf
+Ben                           2            0         0.059  0.059  0.059
+Bobbi                         1            1         0.593  0.593  0.593
+Brandon                       6            1         0.561  0.235  1.000
+Dad                           3            2         0.697  0.090  1.000
+Dn Tom                        3            0         0.000  inf  -inf
+Gary M                        2            0         0.000  inf  -inf
+Haruko                        4            2         1.000  1.000  1.000
+Holly                         5            4         0.815  0.077  1.000
+Jeff                          1            1         1.000  1.000  1.000
+Julia                         1            1         1.000  1.000  1.000
+Kelly                         3            3         1.000  1.000  1.000
+Kiana                         6            3         0.751  0.218  1.000
+Lynn                          3            1         0.546  0.091  1.000
+Michael                       4            3         0.871  0.484  1.000
+Mom                           6            1         0.273  0.044  1.000
+Paul                          1            0         0.000  inf  -inf
+Sadie                         3            0         0.021  0.021  0.021
+Scot                         17            8         0.791  0.106  1.000
+Sophie                       21            3         0.437  0.092  1.000
+Su                            4            3         1.000  1.000  1.000
+Tim B                         1            0         0.000  inf  -inf
+Uncle Richard                 1            1         1.000  1.000  1.000
+Wendy                         3            0         0.055  0.055  0.055
+Yumi                         12            4         0.763  0.143  1.000
+erica                         1            1         1.000  1.000  1.000
+fr-michael                    2            1         1.000  1.000  1.000
+meghan                        1            1         1.000  1.000  1.000
+sean                          1            1         1.000  1.000  1.000

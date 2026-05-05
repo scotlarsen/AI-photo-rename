@@ -1,17 +1,16 @@
 import { useCallback, useRef } from "react";
 import { usePhotoStore } from "../stores/photoStore";
 import { useSettingsStore } from "../stores/settingsStore";
-import { useFaceStore } from "../stores/faceStore";
 import {
   scanFolder,
-  extractMetadata,
+  extractMetadataBatch,
   generateThumbnail,
   reverseGeocode,
   generateCaptionWithRotation,
-  recognizeFaces,
-  listFaces,
+  getPeopleForPhoto,
 } from "../lib/tauri-commands";
 import { appDataDir } from "@tauri-apps/api/path";
+import type { PhotoMetadata } from "../types/photo";
 
 export function usePhotos() {
   const {
@@ -38,16 +37,22 @@ export function usePhotos() {
         const result = await scanFolder(folderPath, recursiveScan);
         setLoadingProgress({ current: 0, total: result.total_count });
 
-        // Step 2: Extract metadata for each file
-        const photos = [];
-        for (let i = 0; i < result.files.length; i++) {
+        // Step 2: Extract metadata in batches (single exiftool process per batch)
+        const photos: PhotoMetadata[] = [];
+        const METADATA_BATCH_SIZE = 50;
+        for (let i = 0; i < result.files.length; i += METADATA_BATCH_SIZE) {
+          const batchPaths = result.files.slice(i, i + METADATA_BATCH_SIZE);
           try {
-            const metadata = await extractMetadata(result.files[i]);
-            photos.push(metadata);
+            const batchResults = await extractMetadataBatch(batchPaths);
+            for (const res of batchResults) {
+              if (res != null) {
+                photos.push(res);
+              }
+            }
           } catch (err) {
-            console.error(`Failed to extract metadata: ${result.files[i]}`, err);
+            console.error(`Failed to extract metadata batch starting at ${i}:`, err);
           }
-          setLoadingProgress({ current: i + 1, total: result.total_count });
+          setLoadingProgress({ current: Math.min(i + METADATA_BATCH_SIZE, result.files.length), total: result.total_count });
         }
 
         // Show photo grid immediately after metadata extraction
@@ -91,8 +96,8 @@ export function usePhotos() {
                 ""
               );
               updatePhoto(photo.file_path, {
-                city: location.city,
-                country: location.country,
+                city: location.city.slice(0, 8),
+                country: location.country_code,
                 region: location.region,
               });
             } catch (err) {
@@ -118,8 +123,8 @@ export function usePhotos() {
   );
 
   const generateAiDescriptions = useCallback(
-    async () => {
-      const photos = usePhotoStore.getState().photos;
+    async (onlyPhotos?: PhotoMetadata[]) => {
+      const photos = onlyPhotos || usePhotoStore.getState().photos;
       if (!geminiEndpoint) return;
 
       // Create a new abort controller for this run
@@ -136,6 +141,7 @@ export function usePhotos() {
       const AI_CONCURRENCY = 4; // Balance speed vs Gemini rate limits
       let aiSuccessCount = 0;
       let aiFailCount = 0;
+      const transientFailures: string[] = [];
 
       for (let i = 0; i < photosToCaption.length; i += AI_CONCURRENCY) {
         if (signal.aborted) break;
@@ -165,62 +171,78 @@ export function usePhotos() {
             aiSuccessCount++;
           } else {
             aiFailCount++;
+            const reason = String(result.reason ?? "");
+            // Errors prefixed with "TRANSIENT: " are retry-exhausted upstream
+            // overload failures — track them so the user can retry later.
+            if (reason.includes("TRANSIENT: ")) {
+              transientFailures.push(batch[j].file_path);
+            }
             console.error(`AI caption failed: ${batch[j].file_path}`, result.reason);
           }
         }
       }
 
       if (aiFailCount > 0) {
-        console.warn(`[AI] ${aiSuccessCount} succeeded, ${aiFailCount} failed out of ${photosToCaption.length}`);
+        console.warn(
+          `[AI] ${aiSuccessCount} succeeded, ${aiFailCount} failed out of ${photosToCaption.length}` +
+            (transientFailures.length > 0
+              ? ` (${transientFailures.length} transient — can retry)`
+              : ""),
+        );
       }
 
-      // Step 5: Face recognition (only if {people} token is in the template)
+      // Surface transient failures to the UI (unioned with any pre-existing
+      // ones that weren't retried this run, then de-duplicated).
+      if (!signal.aborted) {
+        const prior = usePhotoStore.getState().transientlyFailedPaths;
+        const succeededThisRun = new Set(
+          photosToCaption
+            .filter((p) => usePhotoStore.getState().photos.find((q) => q.file_path === p.file_path)?.ai_description)
+            .map((p) => p.file_path),
+        );
+        const kept = prior.filter((p) => !succeededThisRun.has(p));
+        const merged = Array.from(new Set([...kept, ...transientFailures]));
+        usePhotoStore.getState().setTransientlyFailedPaths(merged);
+      }
+
+      // Step 5: Populate {people} token from the cluster DB lookup.
+      // No Gemini call here — this is a pure local SQL join that returns
+      // whatever labels the user already assigned during Organize Faces.
+      // Photos never scanned yield an empty list, which is the correct
+      // behavior for the `{people}` token.
       const templatePattern = usePhotoStore.getState().templatePattern;
       const templateHasPeople = templatePattern.includes("{people}");
       if (!signal.aborted && templateHasPeople) {
         try {
           const dataDir = await appDataDir();
-          const faces = await listFaces(dataDir);
-          useFaceStore.getState().setFaces(faces);
-
-          if (faces.length > 0) {
-            const currentPhotos = usePhotoStore.getState().photos;
-            const photosWithoutPeople = currentPhotos.filter(
-              (p) => !p.detected_people || p.detected_people.length === 0
-            );
-
-            if (photosWithoutPeople.length > 0) {
-              const FACE_CONCURRENCY = 4;
-              for (let i = 0; i < photosWithoutPeople.length; i += FACE_CONCURRENCY) {
-                if (signal.aborted) break;
-                const batch = photosWithoutPeople.slice(i, i + FACE_CONCURRENCY);
-                setEnrichmentStatus(
-                  `Recognizing faces... (${i}/${photosWithoutPeople.length})`
-                );
-
-                const results = await Promise.allSettled(
-                  batch.map((photo) =>
-                    recognizeFaces(photo.file_path, dataDir, geminiEndpoint)
-                  )
-                );
-
-                for (let j = 0; j < batch.length; j++) {
-                  const result = results[j];
-                  if (result.status === "fulfilled" && result.value.length > 0) {
-                    updatePhoto(batch[j].file_path, { detected_people: result.value });
-                  } else if (result.status === "rejected") {
-                    console.error(`Face recognition failed: ${batch[j].file_path}`, result.reason);
-                  }
-                  addAiCost(1);
+          const currentPhotos = onlyPhotos || usePhotoStore.getState().photos;
+          const photosWithoutPeople = currentPhotos.filter(
+            (p) => !p.detected_people || p.detected_people.length === 0
+          );
+          if (photosWithoutPeople.length > 0) {
+            const LOOKUP_CONCURRENCY = 16; // pure SQL, cheap
+            for (let i = 0; i < photosWithoutPeople.length; i += LOOKUP_CONCURRENCY) {
+              if (signal.aborted) break;
+              const batch = photosWithoutPeople.slice(i, i + LOOKUP_CONCURRENCY);
+              setEnrichmentStatus(
+                `Looking up people... (${i}/${photosWithoutPeople.length})`
+              );
+              const results = await Promise.allSettled(
+                batch.map((photo) => getPeopleForPhoto(photo.file_path, dataDir))
+              );
+              for (let j = 0; j < batch.length; j++) {
+                const r = results[j];
+                if (r.status === "fulfilled" && r.value.length > 0) {
+                  updatePhoto(batch[j].file_path, { detected_people: r.value });
                 }
               }
-              setEnrichmentStatus(
-                `Recognizing faces... (${photosWithoutPeople.length}/${photosWithoutPeople.length})`
-              );
             }
+            setEnrichmentStatus(
+              `Looking up people... (${photosWithoutPeople.length}/${photosWithoutPeople.length})`
+            );
           }
         } catch (err) {
-          console.error("Face recognition step failed:", err);
+          console.error("People lookup step failed:", err);
         }
       }
 

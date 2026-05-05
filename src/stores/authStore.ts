@@ -3,7 +3,6 @@ import type { User } from "@supabase/supabase-js";
 
 const BALANCE_CACHE_KEY = "scenestamp_rename_balance";
 const OFFLINE_USAGE_KEY = "scenestamp_offline_usage";
-const MAX_OFFLINE_RENAMES = 50;
 
 function getCachedBalance(): number {
   try {

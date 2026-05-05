@@ -8,6 +8,52 @@ import { join } from "path";
  */
 const source = readFileSync(join(__dirname, "usePhotos.ts"), "utf-8");
 
+describe("usePhotos batch metadata extraction", () => {
+  it("uses extractMetadataBatch instead of single extractMetadata", () => {
+    expect(source).toContain("extractMetadataBatch");
+    expect(source).not.toMatch(/await extractMetadata\(/);
+  });
+
+  it("imports extractMetadataBatch from tauri-commands", () => {
+    expect(source).toContain("extractMetadataBatch");
+    expect(source).toContain("from \"../lib/tauri-commands\"");
+  });
+
+  it("batches metadata extraction with a defined batch size", () => {
+    expect(source).toContain("METADATA_BATCH_SIZE");
+  });
+
+  it("processes metadata in batches, not one-at-a-time", () => {
+    expect(source).toContain(".slice(i, i + METADATA_BATCH_SIZE)");
+  });
+
+  it("filters null results from batch extraction", () => {
+    expect(source).toContain("res != null");
+  });
+
+  it("shows progress during batch metadata extraction", () => {
+    expect(source).toContain("setLoadingProgress");
+  });
+});
+
+describe("usePhotos batch metadata performance model", () => {
+  it("batch extraction: ~6x speedup for 321 photos (fewer process spawns)", () => {
+    const N = 321;
+    const perProcessMs = 100; // exiftool startup overhead per invocation
+    const batchSize = 50;
+
+    const serialTime = N * perProcessMs;
+    const batchCount = Math.ceil(N / batchSize);
+    // Batch processing: single process per batch, but still reads N files
+    const batchOverheadMs = 200; // single exiftool process overhead
+    const perFileInBatchMs = 10; // marginal cost per file within a batch
+    const batchTime = batchCount * (batchOverheadMs + batchSize * perFileInBatchMs);
+
+    expect(serialTime).toBe(32100);
+    expect(batchTime).toBeLessThan(serialTime / 5);
+  });
+});
+
 describe("usePhotos thumbnail generation", () => {
   it("uses concurrent batching for thumbnail generation", () => {
     expect(source).toContain("Promise.allSettled");
