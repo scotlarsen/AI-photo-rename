@@ -1,6 +1,6 @@
 [package]
 name = "photo-rename"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 description = "AI-powered photo renaming tool"
 authors = ["Scot Larsen"]
 edition = "2021"
