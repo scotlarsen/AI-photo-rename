@@ -15,15 +15,15 @@ jobs:
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
             artifact: PhotoRename_windows
+            bundles: nsis
           - platform: macos-latest
             target: aarch64-apple-darwin
             artifact: PhotoRename_macos_arm
+            bundles: app,dmg
           - platform: macos-13
             target: x86_64-apple-darwin
             artifact: PhotoRename_macos_intel
-          - platform: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            artifact: PhotoRename_linux
+            bundles: app,dmg
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -40,14 +40,15 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-
       - name: Install npm dependencies
         run: npm ci
+
+      - name: Download ExifTool (Windows)
+        if: matrix.platform == 'windows-latest'
+        run: npx -y tsx scripts/download-exiftool.ts
+
+      - name: Build GeoNames database
+        run: npx -y tsx scripts/build-geonames-db.ts
 
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@v0
@@ -64,6 +65,7 @@ jobs:
           releaseBody: 'See the release notes for details.'
           releaseDraft: true
           prerelease: false
+          args: --bundles ${{ matrix.bundles }}
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
