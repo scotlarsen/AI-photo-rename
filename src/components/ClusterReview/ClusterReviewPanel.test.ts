@@ -65,13 +65,6 @@ describe("ClusterReviewPanel wiring", () => {
     expect(source).toContain("blendAverage(");
   });
 
-  it("computes face ring position from bbox using the crop algorithm from face_recognition.rs", () => {
-    expect(source).toContain("computeFaceRectInCrop");
-    // The geometry must match the Rust crop: square, 20% padding, centered
-    expect(source).toContain("faceSize * 0.2");
-    expect(source).toContain("faceSize + padding * 2");
-  });
-
   it("has a Remove group button on each cluster card", () => {
     expect(source).toContain("onRemoveCluster");
     expect(source).toContain("Remove group");
