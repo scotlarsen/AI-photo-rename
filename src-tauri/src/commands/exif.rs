@@ -1,6 +1,6 @@
 use serde_json::Value;
-use std::process::Command;
 
+use crate::commands::process::no_window_command;
 use crate::models::photo::PhotoMetadata;
 
 /// Extract EXIF metadata from a single photo using exiftool sidecar.
@@ -102,7 +102,7 @@ pub async fn extract_metadata_batch(file_paths: Vec<String>) -> Vec<Option<Photo
     }
 
     // Run exiftool once for all files
-    let output = Command::new(&exiftool_path).args(&args).output();
+    let output = no_window_command(&exiftool_path).args(&args).output();
 
     match output {
         Ok(output) if output.status.success() || !output.stdout.is_empty() => {
@@ -208,7 +208,7 @@ pub async fn fix_orientation(file_paths: Vec<String>) -> Result<u32, String> {
     let mut fixed = 0u32;
 
     for file_path in &file_paths {
-        let output = Command::new(&exiftool_path)
+        let output = no_window_command(&exiftool_path)
             .args(["-overwrite_original", "-autorot", file_path.as_str()])
             .output()
             .map_err(|e| format!("Failed to run exiftool: {}", e))?;
@@ -250,7 +250,7 @@ pub async fn rotate_image(file_path: String, degrees: u32) -> Result<(), String>
     let exiftool_path = find_exiftool();
 
     // Step 1: Set the EXIF orientation tag
-    let set_output = Command::new(&exiftool_path)
+    let set_output = no_window_command(&exiftool_path)
         .args([
             "-overwrite_original",
             &format!("-Orientation={}", orientation_value),
@@ -262,7 +262,7 @@ pub async fn rotate_image(file_path: String, degrees: u32) -> Result<(), String>
     match set_output {
         Ok(output) if output.status.success() => {
             // Step 2: Use exiftool -autorot for lossless rotation (preserves metadata)
-            let rot_output = Command::new(&exiftool_path)
+            let rot_output = no_window_command(&exiftool_path)
                 .args(["-overwrite_original", "-autorot", file_path.as_str()])
                 .output()
                 .map_err(|e| format!("Failed to auto-rotate: {}", e))?;
@@ -296,8 +296,10 @@ pub async fn rotate_image(file_path: String, degrees: u32) -> Result<(), String>
 }
 
 /// Fallback pixel-level rotation using the image crate (lossy, strips metadata).
+/// Routes HEIC/AVIF/RAW through exiftool's embedded preview so the fallback
+/// still works on iPhone photos when exiftool autorot fails for some reason.
 fn rotate_image_fallback(file_path: &str, degrees: u32) -> Result<(), String> {
-    let img = image::open(file_path).map_err(|e| format!("Failed to open image: {}", e))?;
+    let img = crate::commands::thumbnail::open_image_any_format(file_path)?;
 
     let rotated = match degrees {
         90 => img.rotate90(),
@@ -334,7 +336,7 @@ fn run_exiftool(file_path: &str) -> Result<Value, String> {
     // Try to find exiftool - check sidecar location first, then PATH
     let exiftool_path = find_exiftool();
 
-    let output = Command::new(&exiftool_path)
+    let output = no_window_command(&exiftool_path)
         .args(["-json", "-n", "-G", file_path])
         .output()
         .map_err(|e| {
@@ -359,7 +361,7 @@ fn run_exiftool(file_path: &str) -> Result<Value, String> {
         .ok_or_else(|| "No EXIF data returned".to_string())
 }
 
-fn find_exiftool() -> String {
+pub fn find_exiftool() -> String {
     // Try sidecar location first (next to the current executable)
     if let Ok(exe_path) = std::env::current_exe() {
         if let Some(exe_dir) = exe_path.parent() {

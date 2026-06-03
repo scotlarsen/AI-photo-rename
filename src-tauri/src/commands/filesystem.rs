@@ -213,7 +213,7 @@ pub async fn list_quick_locations() -> Result<Vec<QuickLocation>, String> {
         // with Windows so no extra deps; we parse the textual output.
         #[cfg(target_os = "windows")]
         {
-            if let Ok(output) = std::process::Command::new("reg")
+            if let Ok(output) = crate::commands::process::no_window_command("reg")
                 .args([
                     "query",
                     r"HKCU\Software\Microsoft\OneDrive\Accounts",

@@ -12,6 +12,7 @@ import {
   removeCluster,
   removeDetection,
   splitCluster,
+  checkInsightfaceHealth,
   type FaceDetectionDTO,
   type ScanEndpoints,
 } from "../../lib/tauri-commands";
@@ -24,6 +25,7 @@ import {
   getSavedAverage,
   saveAverage,
 } from "./scanTiming";
+import { runWithTimeout, TimeoutError } from "../../lib/runWithTimeout";
 
 const INSIGHTFACE_ENDPOINT = "http://localhost:18081";
 const SCAN_CONCURRENCY = 8;
@@ -31,6 +33,11 @@ const SCAN_CONCURRENCY = 8;
 /// 0.08 = face must span at least 8% of the image in its larger axis.
 /// This filters out tiny background faces in group/landscape shots.
 const MIN_FACE_FRACTION = 0.08;
+/// Hard cap on per-photo scan time. Even with the Rust retry budget cut to
+/// ~3min worst-case, a photo that exhausts every fallback (primary → 2nd-pass
+/// → 4× tiled → InsightFace) can run longer. Anything past this is treated
+/// as a stuck photo and skipped so the batch can complete.
+const PER_PHOTO_TIMEOUT_MS = 180_000;
 
 export function ClusterReviewPanel() {
   const { photos, selectedPhotos, pendingOrganizeThenRename, setPendingOrganizeThenRename, setCurrentView } = usePhotoStore();
@@ -105,6 +112,22 @@ export function ClusterReviewPanel() {
 
     setError(null);
     setOpError(null);
+
+    // Fail fast if the InsightFace sidecar isn't running. Without it, every
+    // embedding silently becomes null and the entire batch ends up as orphans
+    // — looks identical to "no faces found" to the user, masking the real
+    // problem. A 2-second probe up-front avoids the silent failure mode.
+    try {
+      await checkInsightfaceHealth(INSIGHTFACE_ENDPOINT);
+    } catch (e) {
+      setError(
+        `Face recognition service is not running.\n\n${e}\n\n` +
+          `On this machine, start it with: python tools/insightface_server.py`,
+      );
+      setStage("error");
+      return;
+    }
+
     setStage("scanning");
     setScanProgress({ current: 0, total: targetPhotos.length });
     // Honor explicit force from the caller; otherwise fall back to whatever
@@ -142,7 +165,11 @@ export function ClusterReviewPanel() {
           const p = targetPhotos[nextIdx++];
           const photoT0 = performance.now();
           inFlight++;
-          scanPhotoForFaces(p.file_path, dataDir, endpoints, useForce)
+          runWithTimeout(
+            scanPhotoForFaces(p.file_path, dataDir, endpoints, useForce),
+            PER_PHOTO_TIMEOUT_MS,
+            p.file_path,
+          )
             .then((result) => {
               collected.push(...result.detections);
               if (!result.from_cache) freshOnly++;
@@ -153,10 +180,16 @@ export function ClusterReviewPanel() {
               );
             })
             .catch((err) => {
-              console.warn(
-                `[cluster-scan] ${p.file_path.split(/[/\\]/).pop()} failed:`,
-                err,
-              );
+              if (err instanceof TimeoutError) {
+                console.warn(
+                  `[cluster-scan] ${p.file_path.split(/[/\\]/).pop()} TIMED OUT after ${(err.timeoutMs / 1000).toFixed(0)}s — skipping. Path: ${err.tag}`,
+                );
+              } else {
+                console.warn(
+                  `[cluster-scan] ${p.file_path.split(/[/\\]/).pop()} failed:`,
+                  err,
+                );
+              }
             })
             .finally(() => {
               inFlight--;
@@ -274,6 +307,62 @@ export function ClusterReviewPanel() {
         next.delete(cluster.cluster_id);
         return next;
       });
+    }
+  };
+
+  // Count of clusters that have a draft label different from what's saved.
+  // Used to decide whether Save All is enabled and how many it will commit.
+  const dirtyDraftCount = useMemo(() => {
+    let n = 0;
+    for (const c of clusters) {
+      const draft = (labelDrafts[c.cluster_id] ?? "").trim();
+      if (draft && draft !== (c.label ?? "")) n++;
+    }
+    return n;
+  }, [clusters, labelDrafts]);
+  const [savingAll, setSavingAll] = useState(false);
+
+  const handleSaveAll = async () => {
+    setOpError(null);
+    const targets = clusters.filter((c) => {
+      const draft = (labelDrafts[c.cluster_id] ?? "").trim();
+      return draft && draft !== (c.label ?? "");
+    });
+    if (targets.length === 0) return;
+    setSavingAll(true);
+    setLabelSaving((s) => {
+      const next = new Set(s);
+      for (const c of targets) next.add(c.cluster_id);
+      return next;
+    });
+    const failures: string[] = [];
+    const results = await Promise.allSettled(
+      targets.map((c) => {
+        const name = labelDrafts[c.cluster_id]!.trim();
+        return labelCluster(c.cluster_id, name, dataDir, c.category).then(() => {
+          updateClusterLabel(c.cluster_id, name);
+        });
+      }),
+    );
+    results.forEach((r, i) => {
+      if (r.status === "rejected") {
+        failures.push(targets[i].cluster_id.slice(0, 8));
+        console.error(
+          `[cluster] save-all failed for ${targets[i].cluster_id.slice(0, 8)}:`,
+          r.reason,
+        );
+      }
+    });
+    setLabelSaving((s) => {
+      const next = new Set(s);
+      for (const c of targets) next.delete(c.cluster_id);
+      return next;
+    });
+    setSavingAll(false);
+    if (failures.length > 0) {
+      setOpError(
+        `Save All: ${targets.length - failures.length} saved, ${failures.length} failed (${failures.join(", ")})`,
+      );
     }
   };
 
@@ -520,25 +609,43 @@ export function ClusterReviewPanel() {
 
       {clusters.length > 0 && (
         <>
-          <div className="mb-3 flex items-center justify-end gap-2 text-sm">
-            <label
-              htmlFor="cluster-sort"
-              className="text-gray-600 dark:text-gray-400"
-            >
-              Sort:
-            </label>
-            <select
-              id="cluster-sort"
-              value={sortMode}
-              onChange={(e) =>
-                setSortMode(e.target.value as typeof sortMode)
+          <div className="mb-3 flex items-center justify-between gap-2 text-sm">
+            <button
+              onClick={handleSaveAll}
+              disabled={savingAll || dirtyDraftCount === 0}
+              title={
+                dirtyDraftCount === 0
+                  ? "No unsaved label changes to commit"
+                  : `Save the ${dirtyDraftCount} label${dirtyDraftCount === 1 ? "" : "s"} you've typed but not yet pressed Save on`
               }
-              className="px-2 py-1 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-200"
+              className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:cursor-not-allowed rounded-md"
             >
-              <option value="default">Default (scan order)</option>
-              <option value="name-asc">Name A → Z</option>
-              <option value="name-desc">Name Z → A</option>
-            </select>
+              {savingAll
+                ? "Saving..."
+                : dirtyDraftCount > 0
+                  ? `Save All (${dirtyDraftCount})`
+                  : "Save All"}
+            </button>
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="cluster-sort"
+                className="text-gray-600 dark:text-gray-400"
+              >
+                Sort:
+              </label>
+              <select
+                id="cluster-sort"
+                value={sortMode}
+                onChange={(e) =>
+                  setSortMode(e.target.value as typeof sortMode)
+                }
+                className="px-2 py-1 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-200"
+              >
+                <option value="default">Default (scan order)</option>
+                <option value="name-asc">Name A → Z</option>
+                <option value="name-desc">Name Z → A</option>
+              </select>
+            </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {sortedClusters.map((cluster) => (

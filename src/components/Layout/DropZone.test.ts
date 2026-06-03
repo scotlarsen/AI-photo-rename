@@ -14,13 +14,11 @@ describe("DropZone last folder persistence", () => {
     expect(source).toContain("setLastFolder");
   });
 
-  it("passes lastFolder as defaultPath to the Tauri fallback dialog", () => {
-    expect(source).toContain("defaultPath");
-    expect(source).toContain("lastFolder");
-  });
-
-  it("passes lastFolder to the native pickFolder command", () => {
-    expect(source).toContain("pickFolder");
-    expect(source).toContain("lastFolder");
+  it("opens the FolderPickerModal seeded with the last folder", () => {
+    // The native pickFolder/dialog flow was replaced with an in-app modal —
+    // the persistence guarantee is now that lastFolder is passed as the
+    // modal's initialPath so the picker re-opens at the same location.
+    expect(source).toContain("FolderPickerModal");
+    expect(source).toMatch(/initialPath=\{lastFolder/);
   });
 });

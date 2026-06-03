@@ -47,6 +47,10 @@ jobs:
         if: matrix.platform == 'windows-latest'
         run: npx -y tsx scripts/download-exiftool.ts
 
+      - name: Download FFmpeg (Windows)
+        if: matrix.platform == 'windows-latest'
+        run: npx -y tsx scripts/download-ffmpeg.ts
+
       - name: Build GeoNames database
         run: npx -y tsx scripts/build-geonames-db.ts
 

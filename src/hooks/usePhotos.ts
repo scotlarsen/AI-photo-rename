@@ -25,9 +25,18 @@ export function usePhotos() {
   } = usePhotoStore();
   const { recursiveScan, aiEnabled, geminiEndpoint } = useSettingsStore();
   const abortRef = useRef<AbortController | null>(null);
+  // Separate controller for the load pipeline so cancelling a folder load
+  // doesn't tear down an in-flight AI generation run (or vice versa).
+  const loadAbortRef = useRef<AbortController | null>(null);
 
   const loadPhotosFromFolder = useCallback(
     async (folderPath: string) => {
+      // If a previous load is still running, abort it before starting a new
+      // one — otherwise the two loops race to write the photo store.
+      if (loadAbortRef.current) loadAbortRef.current.abort();
+      loadAbortRef.current = new AbortController();
+      const signal = loadAbortRef.current.signal;
+
       setLoading(true);
       setLoadingProgress({ current: 0, total: 0 });
       setAiReady(false);
@@ -35,12 +44,14 @@ export function usePhotos() {
       try {
         // Step 1: Scan folder for image files
         const result = await scanFolder(folderPath, recursiveScan);
+        if (signal.aborted) return;
         setLoadingProgress({ current: 0, total: result.total_count });
 
         // Step 2: Extract metadata in batches (single exiftool process per batch)
         const photos: PhotoMetadata[] = [];
         const METADATA_BATCH_SIZE = 50;
         for (let i = 0; i < result.files.length; i += METADATA_BATCH_SIZE) {
+          if (signal.aborted) break;
           const batchPaths = result.files.slice(i, i + METADATA_BATCH_SIZE);
           try {
             const batchResults = await extractMetadataBatch(batchPaths);
@@ -55,10 +66,12 @@ export function usePhotos() {
           setLoadingProgress({ current: Math.min(i + METADATA_BATCH_SIZE, result.files.length), total: result.total_count });
         }
 
-        // Show photo grid immediately after metadata extraction
+        // Show photo grid with whatever we got. On cancel this is the partial
+        // set; on completion it's everything.
         setPhotos(photos);
         setLoading(false);
         setLoadingProgress(null);
+        if (signal.aborted) return;
 
         // --- Background enrichment (thumbnails, geocoding) ---
 
@@ -67,6 +80,7 @@ export function usePhotos() {
         const cacheDir = (await appDataDir()) + "/thumbnails";
         const THUMB_CONCURRENCY = 8;
         for (let i = 0; i < photos.length; i += THUMB_CONCURRENCY) {
+          if (signal.aborted) break;
           const batch = photos.slice(i, i + THUMB_CONCURRENCY);
           const results = await Promise.allSettled(
             batch.map((photo) => generateThumbnail(photo.file_path, cacheDir))
@@ -81,6 +95,10 @@ export function usePhotos() {
             `Generating thumbnails... (${Math.min(i + THUMB_CONCURRENCY, photos.length)}/${photos.length})`
           );
         }
+        if (signal.aborted) {
+          setEnrichmentStatus(null);
+          return;
+        }
 
         // Step 4: Reverse geocode GPS coordinates
         const gpsPhotos = photos.filter(
@@ -89,6 +107,7 @@ export function usePhotos() {
         if (gpsPhotos.length > 0) {
           setEnrichmentStatus(`Geocoding ${gpsPhotos.length} photos...`);
           for (const photo of gpsPhotos) {
+            if (signal.aborted) break;
             try {
               const location = await reverseGeocode(
                 photo.gps_latitude!,
@@ -109,7 +128,7 @@ export function usePhotos() {
         setEnrichmentStatus(null);
 
         // Signal that AI descriptions are available to generate (user must confirm)
-        if (aiEnabled && geminiEndpoint) {
+        if (!signal.aborted && aiEnabled && geminiEndpoint) {
           setAiReady(true);
         }
       } catch (err) {
@@ -121,6 +140,18 @@ export function usePhotos() {
     },
     [recursiveScan, aiEnabled, geminiEndpoint, setPhotos, updatePhoto, setLoading, setLoadingProgress, setEnrichmentStatus, setAiReady]
   );
+
+  const cancelLoadingPhotos = useCallback(() => {
+    if (loadAbortRef.current) {
+      loadAbortRef.current.abort();
+    }
+    // The in-flight scanFolder call can't actually be cancelled (it's a
+    // single Tauri invoke), but every loop after it checks the signal and
+    // bails. Reset the UI so the user isn't stuck looking at a spinner.
+    setLoading(false);
+    setLoadingProgress(null);
+    setEnrichmentStatus(null);
+  }, [setLoading, setLoadingProgress, setEnrichmentStatus]);
 
   const generateAiDescriptions = useCallback(
     async (onlyPhotos?: PhotoMetadata[]) => {
@@ -250,10 +281,10 @@ export function usePhotos() {
       abortRef.current = null;
 
       setEnrichmentStatus(null);
-      if (signal.aborted) {
-        // Restore the banner so the user can resume
-        setAiReady(true);
-      }
+      // Restore the banner. On abort the user can resume; on success the
+      // banner re-renders as a "re-Generate" affordance (RenamePreview
+      // decides the label based on whether photos already have captions).
+      setAiReady(true);
     },
     [geminiEndpoint, updatePhoto, setEnrichmentStatus, setAiReady, setAiGenerating, addAiCost]
   );
@@ -264,5 +295,5 @@ export function usePhotos() {
     }
   }, []);
 
-  return { loadPhotosFromFolder, generateAiDescriptions, cancelAiDescriptions };
+  return { loadPhotosFromFolder, cancelLoadingPhotos, generateAiDescriptions, cancelAiDescriptions };
 }

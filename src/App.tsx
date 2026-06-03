@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 import { usePhotoStore } from "./stores/photoStore";
 import { useAuthStore } from "./stores/authStore";
 import { useSettingsStore } from "./stores/settingsStore";
@@ -8,8 +8,7 @@ import { PhotoGrid } from "./components/PhotoGrid/PhotoGrid";
 import { RenamePreview } from "./components/RenamePreview/RenamePreview";
 import { ClusterReviewPanel } from "./components/ClusterReview/ClusterReviewPanel";
 import { Settings } from "./components/Settings/Settings";
-import { LoginForm } from "./components/Auth/LoginForm";
-import { SignupForm } from "./components/Auth/SignupForm";
+import { AuthGate } from "./components/Auth/AuthGate";
 import { UsageMeter } from "./components/Payment/UsageMeter";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
@@ -18,10 +17,9 @@ import "./App.css";
 
 function App() {
   const { photos, currentView } = usePhotoStore();
-  const { isAuthenticated, setUser, setAiConsentGiven, setRenameBalance, setLoading } = useAuthStore();
+  const { isAuthenticated, isLoading, isRecovering, setUser, setAiConsentGiven, setRenameBalance, setLoading } = useAuthStore();
   const { darkMode } = useSettingsStore();
   useKeyboardShortcuts();
-  const [authMode, setAuthMode] = useState<"login" | "signup" | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
@@ -39,9 +37,11 @@ function App() {
     }
   }
 
-  // Restore session on app startup
+  // Restore session on app startup. While the initial getSession() is in
+  // flight we keep isLoading=true so the gate shows a spinner instead of
+  // flashing the sign-in form for users who already have a session.
   useEffect(() => {
-    // Check for existing session immediately
+    setLoading(true);
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
         setUser(session.user);
@@ -58,7 +58,6 @@ function App() {
         }
         if (session?.user) {
           setUser(session.user);
-          setAuthMode(null);
           loadUserProfile(session.user.id);
         }
       }
@@ -66,38 +65,26 @@ function App() {
     return () => subscription.unsubscribe();
   }, []);
 
-  // Listen for auth modal open requests from other components
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const mode = (e as CustomEvent).detail as "login" | "signup";
-      setAuthMode(mode);
-    };
-    window.addEventListener("open-auth", handler);
-    return () => window.removeEventListener("open-auth", handler);
-  }, []);
+  // Until the initial session check resolves, show a small loading shell so
+  // we never flash the sign-in form to a returning user.
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-gray-50 dark:bg-gray-900 dark:text-gray-100">
+        <div className="text-sm text-gray-500 dark:text-gray-400">Loading…</div>
+      </div>
+    );
+  }
+
+  // Hard auth gate: until the user signs in or signs up, the app is unusable.
+  // We also hold the gate open during password recovery — verifying the OTP
+  // creates a session, but the user still needs to set their new password.
+  if (!isAuthenticated || isRecovering) {
+    return <AuthGate />;
+  }
 
   return (
     <div className="flex flex-col h-screen bg-gray-50 dark:bg-gray-900 dark:text-gray-100">
       <Header />
-
-      {/* Auth modal */}
-      {authMode && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl p-8 max-w-md w-full mx-4">
-            {authMode === "login" ? (
-              <LoginForm onSwitchToSignup={() => setAuthMode("signup")} onSuccess={() => setAuthMode(null)} />
-            ) : (
-              <SignupForm onSwitchToLogin={() => setAuthMode("login")} onSuccess={() => setAuthMode(null)} />
-            )}
-            <button
-              onClick={() => setAuthMode(null)}
-              className="mt-4 w-full text-center text-sm text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-            >
-              Continue without account
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Main content area */}
       <div className="flex-1 flex flex-col overflow-hidden">
@@ -125,14 +112,6 @@ function App() {
         </div>
         <div className="flex items-center gap-3">
           <UsageMeter />
-          {!isAuthenticated && (
-            <button
-              onClick={() => setAuthMode("signup")}
-              className="text-blue-600 hover:underline"
-            >
-              Sign up
-            </button>
-          )}
         </div>
       </footer>
     </div>

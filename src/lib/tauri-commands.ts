@@ -377,6 +377,15 @@ export async function computePhotoHash(filePath: string): Promise<string> {
   return invoke("compute_photo_hash", { filePath });
 }
 
+/**
+ * Probe the InsightFace REST sidecar's /health endpoint. Throws with a
+ * human-friendly message if the service is unreachable, so the UI can
+ * fail fast instead of silently producing 0 clusters from N detections.
+ */
+export async function checkInsightfaceHealth(endpoint: string): Promise<void> {
+  return invoke("check_insightface_health", { endpoint });
+}
+
 export async function scanPhotoForFaces(
   filePath: string,
   dataDir: string,

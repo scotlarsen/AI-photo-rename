@@ -274,8 +274,10 @@ fn hash_file(file_path: &str) -> Result<String, String> {
 }
 
 pub fn prepare_image(file_path: &str) -> Result<String, String> {
-    // Read the image, apply EXIF orientation, and resize to max 1024px for API efficiency
-    let raw_img = image::open(file_path).map_err(|e| format!("Failed to open image: {}", e))?;
+    // Read the image, apply EXIF orientation, and resize to max 1024px for API efficiency.
+    // open_image_any_format routes HEIC/AVIF/RAW through exiftool so we still
+    // get pixels for formats the `image` crate can't decode natively.
+    let raw_img = crate::commands::thumbnail::open_image_any_format(file_path)?;
 
     // Apply EXIF orientation so Gemini sees the image upright
     let orientation = crate::commands::thumbnail::read_exif_orientation(file_path);

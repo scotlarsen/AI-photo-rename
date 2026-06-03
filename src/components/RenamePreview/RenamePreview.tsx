@@ -58,6 +58,20 @@ export function RenamePreview() {
   const [nameOverrides, setNameOverrides] = useState<Record<string, string>>({});
   const [editingPath, setEditingPath] = useState<string | null>(null);
   const [showPayment, setShowPayment] = useState(false);
+  // Banner shown above the preview after a successful rename. Cleared when
+  // the user starts editing (template change, label change, etc.) so the
+  // success state doesn't linger over a stale preview.
+  const [recentRenameBanner, setRecentRenameBanner] = useState<{
+    isCopy: boolean;
+    successCount: number;
+    failedCount: number;
+    destination: string | null;
+  } | null>(null);
+  // Snapshot of the previewed new-names at the moment the last rename
+  // executed. We use it to decide whether the Rename button stays disabled:
+  // if every photo's current rendered target matches the name it was last
+  // renamed to, there's nothing to do.
+  const [lastRenamedNames, setLastRenamedNames] = useState<Record<string, string>>({});
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Determine which photos will be renamed (selected or all)
@@ -97,6 +111,71 @@ export function RenamePreview() {
     },
     [templatePattern, setTemplatePattern]
   );
+
+  const handleRegenerate = async () => {
+    // Each Gemini call costs real money, so re-Generate is paywalled the
+    // same way an initial rename is. We deduct from the renames balance
+    // before kicking off the captioning so a user can't bypass it by
+    // closing the dialog mid-run.
+    const count = targetPhotos.length;
+    if (count === 0) return;
+
+    const confirmed = window.confirm(
+      `Re-generate AI descriptions for ${count} photo${count === 1 ? "" : "s"}? ` +
+        `This will overwrite existing descriptions and decrement your remaining-renames counter by ${count}.`,
+    );
+    if (!confirmed) return;
+
+    // Balance check (same flow as handleExecute)
+    if (isAuthenticated && user) {
+      try {
+        const balance = await getRenameBalance(user.id);
+        setRenameBalance(balance);
+        if (balance < count) {
+          setShowPayment(true);
+          return;
+        }
+      } catch {
+        if (renameBalance < count) {
+          setError(
+            `Offline mode: you have ~${renameBalance} cached renames remaining but need ${count}.`,
+          );
+          return;
+        }
+      }
+    } else if (renameBalance < count) {
+      setShowPayment(true);
+      return;
+    }
+
+    // Clear existing descriptions so generateAiDescriptions doesn't filter
+    // them out (it skips photos that already have ai_description).
+    const updatePhoto = usePhotoStore.getState().updatePhoto;
+    for (const photo of targetPhotos) {
+      updatePhoto(photo.file_path, { ai_description: null });
+    }
+
+    // Deduct balance — record on the server when authed, else track
+    // locally and decrement the cached value.
+    if (isAuthenticated && user) {
+      try {
+        await recordUsage(user.id, count, `regenerate_${Date.now()}`);
+        const newBalance = await getRenameBalance(user.id);
+        setRenameBalance(newBalance);
+      } catch {
+        addOfflineUsage(count);
+        setRenameBalance(Math.max(0, renameBalance - count));
+      }
+    } else {
+      setRenameBalance(Math.max(0, renameBalance - count));
+    }
+
+    // Re-read photos so generateAiDescriptions sees the cleared descriptions
+    const fresh = usePhotoStore.getState().photos.filter((p) =>
+      targetPhotos.some((t) => t.file_path === p.file_path),
+    );
+    void generateAiDescriptions(fresh);
+  };
 
   const handleSelectCopyDest = async () => {
     const selected = await open({
@@ -221,6 +300,57 @@ export function RenamePreview() {
       setUndoAvailable(await canUndo());
       setStatusMessage(null);
 
+      // Reflect the on-disk rename in the in-memory photo store. Without
+      // this, the preview keeps showing the *old* file_path and the user
+      // can't run a second rename — the plan would target non-existent
+      // files. We only update entries that actually succeeded.
+      const successfulEntries = result.entries.filter(
+        (e: { status: string | object }) => e.status === "Completed"
+      );
+      const renamedNamesByNewPath: Record<string, string> = {};
+      if (!result.is_copy) {
+        const updatePhoto = usePhotoStore.getState().updatePhoto;
+        for (const entry of successfulEntries) {
+          updatePhoto(entry.original_path, {
+            file_path: entry.new_path,
+            file_name: entry.new_name,
+          });
+          renamedNamesByNewPath[entry.new_path] = entry.new_name;
+        }
+        // Selection set keys file_path strings that just changed — rebuild it
+        // so the same logical photos remain selected after the rename.
+        const oldToNew = new Map(
+          successfulEntries.map((e) => [e.original_path, e.new_path])
+        );
+        const oldSelection = usePhotoStore.getState().selectedPhotos;
+        const newSelection = new Set<string>();
+        for (const path of oldSelection) {
+          newSelection.add(oldToNew.get(path) ?? path);
+        }
+        usePhotoStore.setState({ selectedPhotos: newSelection });
+      } else {
+        // Copy mode: source files untouched, no store update needed. But we
+        // still want to disable the button until inputs change — track the
+        // new names against the source paths.
+        for (const entry of successfulEntries) {
+          renamedNamesByNewPath[entry.original_path] = entry.new_name;
+        }
+      }
+      // Snapshot what we just renamed to — used to decide whether the
+      // Rename button is disabled (no changes since last rename) or
+      // enabled (something the user changed warrants a re-rename).
+      setLastRenamedNames(renamedNamesByNewPath);
+      // Clear any pending name overrides — they were applied this round.
+      setNameOverrides({});
+      // Show inline success banner on the Preview view (instead of
+      // switching to a separate Results view).
+      setRecentRenameBanner({
+        isCopy: result.is_copy,
+        successCount: successfulEntries.length,
+        failedCount: result.entries.length - successfulEntries.length,
+        destination: result.is_copy ? copyDestination : null,
+      });
+
       // Record usage
       const successCount = result.entries.filter(
         (e: { status: string | object }) => e.status === "Completed"
@@ -258,9 +388,33 @@ export function RenamePreview() {
     try {
       setError(null);
       await undoLastRename();
+      // Reverse the in-memory rename: each photo's file_path/file_name goes
+      // back to what it was before we executed. Without this the preview
+      // points at non-existent files.
+      if (completedPlan && !completedPlan.is_copy) {
+        const updatePhoto = usePhotoStore.getState().updatePhoto;
+        const newToOld = new Map<string, string>();
+        for (const entry of completedPlan.entries) {
+          if (entry.status === "Completed") {
+            updatePhoto(entry.new_path, {
+              file_path: entry.original_path,
+              file_name: entry.original_name,
+            });
+            newToOld.set(entry.new_path, entry.original_path);
+          }
+        }
+        const oldSelection = usePhotoStore.getState().selectedPhotos;
+        const reverted = new Set<string>();
+        for (const path of oldSelection) {
+          reverted.add(newToOld.get(path) ?? path);
+        }
+        usePhotoStore.setState({ selectedPhotos: reverted });
+      }
       setCompletedPlan(null);
       setRenamePlan(null);
       setUndoAvailable(false);
+      setLastRenamedNames({});
+      setRecentRenameBanner(null);
       // Re-show AI description banner so user can regenerate if needed
       if (geminiEndpoint) {
         usePhotoStore.getState().setAiReady(true);
@@ -275,17 +429,9 @@ export function RenamePreview() {
     setCompletedPlan(null);
     setError(null);
     setStatusMessage(null);
+    setRecentRenameBanner(null);
+    setLastRenamedNames({});
     setCurrentView("grid");
-  };
-
-  const handleNewRename = () => {
-    setCompletedPlan(null);
-    setError(null);
-    setStatusMessage(null);
-    // Re-show AI description banner so user can regenerate if needed
-    if (geminiEndpoint) {
-      usePhotoStore.getState().setAiReady(true);
-    }
   };
 
   if (photos.length === 0) {
@@ -296,148 +442,18 @@ export function RenamePreview() {
     );
   }
 
-  // ===== RESULTS VIEW — shown after execution completes =====
-  if (completedPlan) {
-    const successEntries = completedPlan.entries.filter(e => e.status === "Completed");
-    const failedEntries = completedPlan.entries.filter(e => typeof e.status === "object" && "Failed" in e.status);
-    const isCopy = completedPlan.is_copy;
-    const action = isCopy ? "copied" : "renamed";
-
-    return (
-      <div className="flex-1 px-6 py-4 overflow-y-auto">
-        {/* Results header */}
-        <div className="flex items-center gap-3 mb-4">
-          <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
-            Results
-          </h2>
-        </div>
-
-        {/* Summary banner */}
-        {successEntries.length > 0 && (
-          <div className="mb-4 p-4 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded-lg">
-            <p className="text-sm font-medium text-green-800 dark:text-green-200">
-              Successfully {action} {successEntries.length} photo{successEntries.length !== 1 ? "s" : ""}
-              {isCopy && copyDestination && (
-                <span className="font-normal"> to {copyDestination}</span>
-              )}
-            </p>
-          </div>
-        )}
-
-        {failedEntries.length > 0 && (
-          <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-lg">
-            <p className="text-sm font-medium text-red-800 dark:text-red-200">
-              {failedEntries.length} photo{failedEntries.length !== 1 ? "s" : ""} failed to {isCopy ? "copy" : "rename"}
-            </p>
-          </div>
-        )}
-
-        {successEntries.length === 0 && failedEntries.length === 0 && (
-          <div className="mb-4 p-4 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-lg">
-            <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-              No files were {action}. All entries may have been skipped.
-            </p>
-          </div>
-        )}
-
-        {/* Successful renames list */}
-        {successEntries.length > 0 && (
-          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden mb-4">
-            <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-700">
-              <h3 className="text-sm font-semibold text-green-700 dark:text-green-300">
-                Successful ({successEntries.length})
-              </h3>
-            </div>
-            <div className="grid grid-cols-[1fr_auto_1fr] gap-0 bg-gray-50 dark:bg-gray-700 px-4 py-2 border-b border-gray-200 dark:border-gray-600 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
-              <span>Original</span>
-              <span className="px-4">→</span>
-              <span>New Name</span>
-            </div>
-            <div className="max-h-80 overflow-y-auto">
-              {successEntries.map((entry, index) => (
-                <div
-                  key={entry.original_path}
-                  className={`grid grid-cols-[1fr_auto_1fr] gap-0 px-4 py-2 border-b border-gray-100 dark:border-gray-700 text-sm ${
-                    index % 2 === 0
-                      ? "bg-white dark:bg-gray-800"
-                      : "bg-gray-50/50 dark:bg-gray-800/50"
-                  }`}
-                >
-                  <span className="font-mono text-gray-600 dark:text-gray-400 truncate" title={entry.original_name}>
-                    {entry.original_name}
-                  </span>
-                  <span className="px-4 text-gray-400 dark:text-gray-500">→</span>
-                  <span className="font-mono text-green-700 dark:text-green-400 font-medium truncate" title={entry.new_name}>
-                    {entry.new_name}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Failed renames list */}
-        {failedEntries.length > 0 && (
-          <div className="bg-white dark:bg-gray-800 border border-red-200 dark:border-red-700 rounded-lg overflow-hidden mb-4">
-            <div className="px-4 py-3 border-b border-red-200 dark:border-red-700">
-              <h3 className="text-sm font-semibold text-red-700 dark:text-red-300">
-                Failed ({failedEntries.length})
-              </h3>
-            </div>
-            <div className="max-h-60 overflow-y-auto">
-              {failedEntries.map((entry, index) => {
-                const reason = typeof entry.status === "object" && "Failed" in entry.status
-                  ? entry.status.Failed
-                  : "Unknown error";
-                return (
-                  <div
-                    key={entry.original_path}
-                    className={`px-4 py-2 border-b border-red-100 dark:border-red-900 text-sm ${
-                      index % 2 === 0
-                        ? "bg-white dark:bg-gray-800"
-                        : "bg-red-50/30 dark:bg-red-900/10"
-                    }`}
-                  >
-                    <span className="font-mono text-gray-700 dark:text-gray-300">{entry.original_name}</span>
-                    <span className="text-red-600 dark:text-red-400 text-xs ml-2">— {reason}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Action buttons */}
-        <div className="flex items-center justify-between">
-          <button
-            onClick={handleBack}
-            className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-            title="Return to the photo grid view"
-          >
-            Back to Photos
-          </button>
-          <div className="flex gap-2">
-            {undoAvailable && (
-              <button
-                onClick={handleUndo}
-                className="px-4 py-2 text-sm font-medium text-orange-600 border border-orange-300 rounded-md hover:bg-orange-50 dark:hover:bg-orange-900/30"
-                title="Undo the last rename and restore original filenames"
-              >
-                Undo
-              </button>
-            )}
-            <button
-              onClick={handleNewRename}
-              className="px-4 py-2 text-sm font-medium text-blue-600 border border-blue-300 rounded-md hover:bg-blue-50 dark:hover:bg-blue-900/30"
-              title="Set up another batch of renames with a new template"
-            >
-              Rename More
-            </button>
-          </div>
-        </div>
-      </div>
+  // Decide whether the Rename button should be enabled. After a successful
+  // rename, we stay on this view with the button visible but DISABLED — it
+  // re-enables only when the user changes something that warrants a new
+  // rename (template, face label propagating into detected_people,
+  // rotation, manual name override, etc.). The signal we use is the
+  // simplest possible: do the currently-previewed new names match what we
+  // last renamed each file to? If yes, there's no work to do.
+  const hasPendingChanges =
+    Object.keys(lastRenamedNames).length === 0 ||
+    previewEntries.some(
+      (entry) => lastRenamedNames[entry.filePath] !== entry.newName,
     );
-  }
 
   // ===== EDITING VIEW — template, options, preview, execute button =====
   return (
@@ -483,6 +499,38 @@ export function RenamePreview() {
         </div>
       )}
 
+      {/* Success banner — appears after a successful rename. Stays until
+          the user changes inputs enough to warrant another rename, at
+          which point the bottom button re-enables. */}
+      {recentRenameBanner && (
+        <div className="mb-4 p-3 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded-md flex items-center justify-between gap-3">
+          <div className="text-sm text-green-800 dark:text-green-200">
+            <span className="font-medium">
+              Successfully {recentRenameBanner.isCopy ? "copied" : "renamed"}{" "}
+              {recentRenameBanner.successCount} photo
+              {recentRenameBanner.successCount !== 1 ? "s" : ""}
+            </span>
+            {recentRenameBanner.isCopy && recentRenameBanner.destination && (
+              <span className="text-green-700 dark:text-green-300">
+                {" "}to {recentRenameBanner.destination}
+              </span>
+            )}
+            {recentRenameBanner.failedCount > 0 && (
+              <span className="text-amber-700 dark:text-amber-300">
+                {" "}({recentRenameBanner.failedCount} failed)
+              </span>
+            )}
+          </div>
+          <button
+            onClick={() => setRecentRenameBanner(null)}
+            className="text-green-700 dark:text-green-300 hover:text-green-900 dark:hover:text-green-100 text-lg leading-none px-1"
+            title="Dismiss"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       {/* Status message during execution */}
       {statusMessage && (
         <div className="mb-4 px-4 py-2 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg flex items-center gap-2">
@@ -510,40 +558,68 @@ export function RenamePreview() {
         <TokenPicker onInsertToken={insertTokenAtCursor} />
       </div>
 
-      {/* AI descriptions banner — only shown when ready and template uses {description} */}
-      {aiReady && !enrichmentStatus && (
-        <div className="mb-4 px-4 py-3 bg-purple-50 dark:bg-purple-900/30 border border-purple-200 dark:border-purple-800 rounded-lg flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-purple-800 dark:text-purple-200">
-              Generate AI descriptions for better filenames?
-            </p>
-            <p className="text-xs text-purple-600 dark:text-purple-400 mt-0.5">
-              Photos will be sent to Google Gemini for analysis. This enables the {"{description}"} token.
-            </p>
-            {import.meta.env.DEV && (
-              <p className="text-xs text-purple-500 dark:text-purple-500 mt-0.5">
-                Est. cost: {costSummary(targetPhotos.filter(p => !p.ai_description).length)}
+      {/* AI tag banner — runs Gemini analysis that fills {description},
+          reads back {people} from the face library, and detects rotation. */}
+      {aiReady && !enrichmentStatus && (() => {
+        const allCaptioned =
+          targetPhotos.length > 0 &&
+          targetPhotos.every((p) => !!p.ai_description);
+        const isRegenerate = allCaptioned;
+        return (
+          <div className="mb-4 px-4 py-3 bg-purple-50 dark:bg-purple-900/30 border border-purple-200 dark:border-purple-800 rounded-lg flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-purple-800 dark:text-purple-200">
+                {isRegenerate
+                  ? "Re-analyze photos with AI?"
+                  : "Analyze photos with AI to fill template tags?"}
               </p>
-            )}
+              <p className="text-xs text-purple-600 dark:text-purple-400 mt-0.5">
+                {isRegenerate ? (
+                  <>
+                    Re-runs Google Gemini on every photo, overwriting existing{" "}
+                    <code className="font-mono">{"{description}"}</code> and{" "}
+                    <code className="font-mono">{"{people}"}</code> values and refreshing
+                    AI-detected rotation. Decrements your remaining-renames counter by{" "}
+                    {targetPhotos.length}.
+                  </>
+                ) : (
+                  <>
+                    Sends photos to Google Gemini to fill{" "}
+                    <code className="font-mono">{"{description}"}</code>, look up{" "}
+                    <code className="font-mono">{"{people}"}</code> from your labeled face
+                    library, and detect rotation for Auto-rotate.
+                  </>
+                )}
+              </p>
+              {import.meta.env.DEV && (
+                <p className="text-xs text-purple-500 dark:text-purple-500 mt-0.5">
+                  Est. cost: {costSummary(isRegenerate ? targetPhotos.length : targetPhotos.filter(p => !p.ai_description).length)}
+                </p>
+              )}
+            </div>
+            <div className="flex gap-2 ml-4 shrink-0">
+              <button
+                onClick={() => usePhotoStore.getState().setAiReady(false)}
+                className="px-3 py-1.5 text-sm text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-600 rounded-md hover:bg-purple-100 dark:hover:bg-purple-800"
+                title="Skip AI analysis. {description}, {people}, and AI-detected rotation won't be available."
+              >
+                Skip
+              </button>
+              <button
+                onClick={() => isRegenerate ? handleRegenerate() : generateAiDescriptions(targetPhotos)}
+                className="px-4 py-1.5 text-sm font-medium text-white bg-purple-600 rounded-md hover:bg-purple-700 transition-colors"
+                title={isRegenerate
+                  ? "Re-run Gemini analysis — overwrites existing descriptions and people lookups, refreshes rotation detection, and uses additional renames from your balance"
+                  : "Run Gemini on these photos to fill {description}, {people}, and AI-detected rotation"}
+              >
+                {isRegenerate
+                  ? `re-Generate (${targetPhotos.length} photos)`
+                  : `Generate (${targetPhotos.length} photos)`}
+              </button>
+            </div>
           </div>
-          <div className="flex gap-2 ml-4 shrink-0">
-            <button
-              onClick={() => usePhotoStore.getState().setAiReady(false)}
-              className="px-3 py-1.5 text-sm text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-600 rounded-md hover:bg-purple-100 dark:hover:bg-purple-800"
-              title="Skip AI descriptions. {description} and {people} tokens won't be available."
-            >
-              Skip
-            </button>
-            <button
-              onClick={() => generateAiDescriptions(targetPhotos)}
-              className="px-4 py-1.5 text-sm font-medium text-white bg-purple-600 rounded-md hover:bg-purple-700 transition-colors"
-              title="Send photos to AI to generate descriptions for better filenames"
-            >
-              Generate ({targetPhotos.length} photos)
-            </button>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Transient AI failures — upstream was overloaded, offer retry */}
       {transientlyFailedPaths.length > 0 && !enrichmentStatus && !aiGenerating && (
@@ -837,31 +913,56 @@ export function RenamePreview() {
           Back to Photos
         </button>
 
-        <button
-          onClick={handleExecute}
-          disabled={
-            isRenaming ||
-            targetPhotos.length === 0 ||
-            (renameMode === "copy" && !copyDestination) ||
-            !!aiGenerating
-          }
-          className="px-6 py-2 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          title={
-            aiGenerating
-              ? "Wait for AI generation to complete"
-              : aiReady
-                ? "Rename now — will skip AI description generation"
-                : "Apply the new filenames to your photos"
-          }
-        >
-          {isRenaming
-            ? renameMode === "copy"
-              ? "Copying..."
-              : "Renaming..."
-            : renameMode === "copy"
-              ? `Copy ${targetPhotos.length} Photos`
-              : `Rename ${targetPhotos.length} Photos`}
-        </button>
+        <div className="flex items-center gap-2">
+          {completedPlan && undoAvailable && (
+            <button
+              onClick={handleUndo}
+              className="px-4 py-2 text-sm font-medium text-orange-600 border border-orange-300 rounded-md hover:bg-orange-50 dark:hover:bg-orange-900/30"
+              title="Undo the last rename and restore original filenames"
+            >
+              Undo
+            </button>
+          )}
+
+          <button
+            onClick={handleExecute}
+            disabled={
+              isRenaming ||
+              targetPhotos.length === 0 ||
+              (renameMode === "copy" && !copyDestination) ||
+              !!aiGenerating ||
+              !hasPendingChanges
+            }
+            className="px-6 py-2 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            title={
+              !hasPendingChanges
+                ? "No changes since the last rename — edit the template, change a face label, rotate a photo, etc. to enable"
+                : aiGenerating
+                  ? "Wait for AI generation to complete"
+                  : aiReady
+                    ? "Rename now — will skip AI description generation"
+                    : completedPlan
+                      ? "Re-run the rename with your updated inputs"
+                      : "Apply the new filenames to your photos"
+            }
+          >
+            {isRenaming
+              ? renameMode === "copy"
+                ? "Copying..."
+                : "Renaming..."
+              : completedPlan && !hasPendingChanges
+                ? renameMode === "copy"
+                  ? "✓ Copied"
+                  : "✓ Renamed"
+                : completedPlan
+                  ? renameMode === "copy"
+                    ? `Re-copy ${targetPhotos.length} Photos`
+                    : `Re-rename ${targetPhotos.length} Photos`
+                  : renameMode === "copy"
+                    ? `Copy ${targetPhotos.length} Photos`
+                    : `Rename ${targetPhotos.length} Photos`}
+          </button>
+        </div>
       </div>
 
       {/* Payment overlay */}

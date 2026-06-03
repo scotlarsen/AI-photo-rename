@@ -19,6 +19,26 @@ describe("App layout structure", () => {
   });
 });
 
+describe("App auth gate (hard gate on first launch)", () => {
+  const source = readFileSync(join(__dirname, "App.tsx"), "utf-8");
+
+  it("imports the AuthGate component", () => {
+    expect(source).toMatch(/import\s*{\s*AuthGate\s*}\s*from\s*["']\.\/components\/Auth\/AuthGate["']/);
+  });
+
+  it("renders AuthGate when the user is not authenticated", () => {
+    expect(source).toContain("<AuthGate");
+  });
+
+  it("does not offer a 'Continue without account' escape hatch", () => {
+    expect(source).not.toMatch(/continue without account/i);
+  });
+
+  it("does not listen for the legacy open-auth window event", () => {
+    expect(source).not.toContain("open-auth");
+  });
+});
+
 describe("No Paddle references remain", () => {
   const { readdirSync, readFileSync: readFile } = require("fs");
   const { join: joinPath } = require("path");

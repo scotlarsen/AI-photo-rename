@@ -93,20 +93,16 @@ describe("usePhotos AI captioning concurrency", () => {
   });
 });
 
-describe("usePhotos face recognition", () => {
-  it("uses concurrent batching for face recognition", () => {
-    expect(source).toContain("FACE_CONCURRENCY");
-  });
-
-  it("processes face recognition in batches", () => {
-    expect(source).toContain(".slice(i, i + FACE_CONCURRENCY)");
-  });
-
-  it("only runs face recognition when {people} is in template", () => {
+describe("usePhotos people-lookup gating", () => {
+  // Face detection / clustering itself moved to ClusterReviewPanel; what
+  // remains in usePhotos is a cheap SQL lookup that populates {people}
+  // from the already-clustered library. It should only run when the
+  // template needs the token.
+  it("only runs the people lookup when {people} is in the template", () => {
     expect(source).toContain('templatePattern.includes("{people}")');
   });
 
-  it("checks templateHasPeople before running face recognition", () => {
+  it("checks templateHasPeople before running the lookup", () => {
     expect(source).toContain("templateHasPeople");
   });
 });

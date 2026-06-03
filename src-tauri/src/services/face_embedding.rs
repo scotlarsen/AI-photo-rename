@@ -45,6 +45,38 @@ pub fn extract_faces(image_path: &str, endpoint: &str) -> Result<Vec<DetectedFac
     extract_faces_from_base64(&b64, endpoint)
 }
 
+/// Quick health probe: returns Ok(()) if the InsightFace server's `/health`
+/// endpoint responds with HTTP 200 within 2 seconds. This lets the UI fail
+/// fast with a clear error instead of silently producing 0 clusters from N
+/// detections when the server isn't running.
+#[tauri::command]
+pub async fn check_insightface_health(endpoint: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let client = Client::builder()
+            .timeout(std::time::Duration::from_secs(2))
+            .build()
+            .map_err(|e| format!("client build: {}", e))?;
+        let url = format!("{}/health", endpoint.trim_end_matches('/'));
+        let resp = client.get(&url).send().map_err(|e| {
+            format!(
+                "InsightFace service unreachable at {}: {}. \
+                The face-recognition service must be running for face scanning to work.",
+                endpoint, e
+            )
+        })?;
+        if !resp.status().is_success() {
+            return Err(format!(
+                "InsightFace service at {} returned HTTP {}",
+                endpoint,
+                resp.status()
+            ));
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("health check task join: {}", e))?
+}
+
 /// Send a base64-encoded image to InsightFace and get detected faces with embeddings.
 /// This is a blocking call — must be wrapped in spawn_blocking.
 pub fn extract_faces_from_base64(

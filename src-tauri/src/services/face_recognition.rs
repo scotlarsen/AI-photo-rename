@@ -652,8 +652,10 @@ pub async fn add_face(
                 .map_err(|e| format!("Failed to create face library dir: {}", e))?;
 
             let dest_path = face_dir.join(format!("{}.jpg", id));
-            let source_img = image::open(&source_image_path)
-                .map_err(|e| format!("Failed to open face image: {}", e))?;
+            // Use the polymorphic loader so HEIC/AVIF/RAW source photos
+            // are decoded via exiftool's embedded preview.
+            let source_img =
+                crate::commands::thumbnail::open_image_any_format(&source_image_path)?;
             let orientation = read_exif_orientation(&source_image_path);
             let oriented = apply_orientation(source_img, orientation);
             oriented
@@ -938,7 +940,9 @@ fn rotate_image_center(img: &image::DynamicImage, angle: f32) -> image::DynamicI
 /// Load an image, apply EXIF orientation, and encode to base64 JPEG.
 /// Returns (oriented DynamicImage at full res, base64-encoded resized JPEG for API).
 fn load_and_orient_image(file_path: &str) -> Result<(image::DynamicImage, String), String> {
-    let raw_img = image::open(file_path).map_err(|e| format!("Failed to open image: {}", e))?;
+    // HEIC/AVIF/RAW go through exiftool's embedded preview because the
+    // `image` crate can't decode them natively.
+    let raw_img = crate::commands::thumbnail::open_image_any_format(file_path)?;
     let orientation = read_exif_orientation(file_path);
     let img = apply_orientation(raw_img, orientation);
 
@@ -1042,10 +1046,12 @@ async fn detect_faces_with_settings(
     let client = gemini_client()?;
 
     // Retry with exponential backoff on transient upstream errors (503
-    // UNAVAILABLE, 429 rate-limit, connection resets). Gemini's "high
-    // demand" 503s are usually gone within ~30s; five attempts with
-    // 0.5s → 1.5s → 4.5s → 13.5s → ~30s backoff covers that window.
-    let backoffs_ms: [u64; 5] = [500, 1500, 4500, 13_500, 30_000];
+    // UNAVAILABLE, 429 rate-limit, connection resets). The retry budget is
+    // tight on purpose — `detect_faces` already chains four detection paths
+    // (primary → 2nd-pass → tiled → InsightFace), so each individual call
+    // doesn't need to be heroic. Worst case per call is now ~94s
+    // (3 attempts × 30s timeout + 4s of backoffs).
+    let backoffs_ms: [u64; 2] = [1000, 3000];
     let mut last_err = String::new();
     let mut gemini_response: Option<GeminiResponse> = None;
     for (attempt, delay_ms) in std::iter::once(0u64)
@@ -2078,7 +2084,7 @@ const DIRECT_HIGH_CONFIDENCE_MATCH_THRESHOLD: f32 = 0.62;
 const DIRECT_MATCH_MARGIN_THRESHOLD: f32 = 0.08;
 const LIBRARY_OUTLIER_THRESHOLD: f32 = 0.22;
 const CATEGORY_MISMATCH_PENALTY: f32 = 0.02;
-const GEMINI_REQUEST_TIMEOUT_SECS: u64 = 45;
+const GEMINI_REQUEST_TIMEOUT_SECS: u64 = 30;
 
 #[derive(Debug, Clone)]
 struct PersonProfile {

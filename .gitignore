@@ -38,9 +38,12 @@ src-tauri/target-codex-check*/
 temp/
 tools/
 
-# Bundled binaries (downloaded separately)
+# Bundled binaries & resources — provisioned by build scripts / PyInstaller,
+# not source (download-exiftool.ts, download-ffmpeg.ts, build-geonames-db.ts,
+# and the insightface-server PyInstaller bundle).
 src-tauri/binaries/
-src-tauri/resources/geonames.db
+src-tauri/resources/
+build/
 
 # Claude
 .claude/

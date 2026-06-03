@@ -8,6 +8,7 @@ import {
   type SubdirInfo,
   type QuickLocation,
 } from "../../lib/tauri-commands";
+import { useSettingsStore } from "../../stores/settingsStore";
 
 interface FolderPickerModalProps {
   initialPath: string;
@@ -203,6 +204,7 @@ export function FolderPickerModal({
   onCancel,
   onSelect,
 }: FolderPickerModalProps) {
+  const { recursiveScan, setRecursiveScan } = useSettingsStore();
   const [path, setPath] = useState(initialPath || "");
   const [pathDraft, setPathDraft] = useState(initialPath || "");
   const [previews, setPreviews] = useState<Array<{ file: string; thumb: string }>>([]);
@@ -520,10 +522,24 @@ export function FolderPickerModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between">
-          <span className="text-xs text-gray-500 dark:text-gray-400 truncate font-mono">
-            {path}
-          </span>
+        <div className="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <label
+              className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer shrink-0"
+              title="When checked, photos inside subdirectories of the selected folder are also loaded"
+            >
+              <input
+                type="checkbox"
+                checked={recursiveScan}
+                onChange={(e) => setRecursiveScan(e.target.checked)}
+                className="w-4 h-4 rounded border-gray-300 text-blue-600"
+              />
+              Include subfolders
+            </label>
+            <span className="text-xs text-gray-500 dark:text-gray-400 truncate font-mono">
+              {path}
+            </span>
+          </div>
           <div className="flex gap-2 shrink-0 ml-3">
             <button
               onClick={onCancel}

@@ -48,12 +48,20 @@ interface AuthState {
   aiConsentGiven: boolean;
   renameBalance: number;
   error: string | null;
+  /**
+   * True while the user is mid password-reset. Verifying the recovery OTP
+   * creates a real session (firing SIGNED_IN), which would normally close
+   * the auth gate before they've set a new password. This flag keeps the
+   * gate open until updatePassword completes.
+   */
+  isRecovering: boolean;
 
   setUser: (user: User | null) => void;
   setLoading: (loading: boolean) => void;
   setAiConsentGiven: (given: boolean) => void;
   setRenameBalance: (balance: number) => void;
   setError: (error: string | null) => void;
+  setRecovering: (recovering: boolean) => void;
   logout: () => void;
 }
 
@@ -64,6 +72,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   aiConsentGiven: false,
   renameBalance: getCachedBalance(),
   error: null,
+  isRecovering: false,
 
   setUser: (user) =>
     set({ user, isAuthenticated: !!user }),
@@ -74,6 +83,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ renameBalance });
   },
   setError: (error) => set({ error }),
+  setRecovering: (isRecovering) => set({ isRecovering }),
   logout: () => {
     cacheBalance(100);
     set({
@@ -82,6 +92,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       aiConsentGiven: false,
       renameBalance: 100,
       error: null,
+      isRecovering: false,
     });
   },
 }));

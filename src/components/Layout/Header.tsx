@@ -39,6 +39,16 @@ export function Header() {
           Photos
         </button>
         <button
+          onClick={() => setCurrentView("clusters")}
+          className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
+            currentView === "clusters"
+              ? "bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm"
+              : "text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
+          }`}
+        >
+          Organize Faces
+        </button>
+        <button
           onClick={() => setCurrentView("preview")}
           className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
             currentView === "preview"
@@ -48,16 +58,6 @@ export function Header() {
           disabled={photos.length === 0}
         >
           Rename Preview
-        </button>
-        <button
-          onClick={() => setCurrentView("clusters")}
-          className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
-            currentView === "clusters"
-              ? "bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm"
-              : "text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
-          }`}
-        >
-          Organize Faces
         </button>
         <button
           onClick={() => setCurrentView("settings")}

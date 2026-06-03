@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { usePhotoStore } from "../../stores/photoStore";
+import { usePhotos } from "../../hooks/usePhotos";
 import { PhotoCard } from "./PhotoCard";
 
 export function PhotoGrid() {
   const { photos, selectedPhotos, isLoading, loadingProgress, enrichmentStatus } =
     usePhotoStore();
+  const { cancelLoadingPhotos } = usePhotos();
   const [detectAndOrganize, setDetectAndOrganize] = useState(false);
 
   const handlePreviewAndRename = () => {
@@ -32,11 +34,18 @@ export function PhotoGrid() {
             }}
           />
         </div>
-        <p className="text-sm text-gray-500">
+        <p className="text-sm text-gray-500 mb-3">
           {loadingProgress
             ? `Loading photos... ${loadingProgress.current} / ${loadingProgress.total}`
             : "Scanning folder..."}
         </p>
+        <button
+          onClick={cancelLoadingPhotos}
+          className="px-4 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700"
+          title="Stop loading. Photos already processed will remain available."
+        >
+          Cancel
+        </button>
       </div>
     );
   }

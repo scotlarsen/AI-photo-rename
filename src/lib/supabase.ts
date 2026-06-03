@@ -53,6 +53,45 @@ export async function signOut() {
   if (error) throw error;
 }
 
+/**
+ * Trigger a password-reset email. We use the OTP-code flow (not the magic
+ * link) for the same reason signup does: a desktop app can't receive a
+ * browser redirect, so the user enters the emailed 6-digit code in-app.
+ *
+ * Requires the Supabase "Reset Password" email template to render the code
+ * via `{{ .Token }}` — the default template only renders the magic link.
+ */
+export async function requestPasswordReset(email: string) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email);
+  if (error) throw error;
+}
+
+/**
+ * Verify the recovery OTP code emailed by requestPasswordReset. On success
+ * Supabase establishes a recovery session, which authorizes updatePassword.
+ */
+export async function verifyPasswordResetOtp(email: string, token: string) {
+  const { data, error } = await supabase.auth.verifyOtp({
+    email,
+    token,
+    type: "recovery",
+  });
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Set a new password for the currently-authenticated (recovery) session.
+ * Must be called after verifyPasswordResetOtp succeeds.
+ */
+export async function updatePassword(newPassword: string) {
+  const { data, error } = await supabase.auth.updateUser({
+    password: newPassword,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function getCurrentUser() {
   const {
     data: { user },
